@@ -53,6 +53,7 @@ sudo cp Scailium_Engine/scailium-services /etc/logrotate.d/
 | `-f <pkg>` | Fresh install, monit-supervised |
 | `-u <pkg>` | Upgrade the version and the storage; keeps existing configs |
 | `-a` | Reconfigure an existing on-prem install |
+| `-monit` | Configure monit for the SQream services already installed (e.g. monit installed after SQream) |
 | `-aws <pkg>` / `-reaws` | Install / reconfigure on AWS |
 | `-oci <pkg>` / `-reoci` | Install / reconfigure on OCI |
 | `-mig <pkg>` / `-remig` | Install / reconfigure with NVIDIA MIG support |

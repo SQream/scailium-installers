@@ -730,6 +730,8 @@ logit "Success: metadata_copy_files"
 copy_files() {
 logit "Started copy_files"
 sudo mkdir -p /etc/sqream
+sudo rm -f /etc/sqream/sqream[0-9]*_config.json /etc/sqream/sqream[0-9]*-service.conf /etc/sqream/sqream[0-9]*.service
+sudo rm -f /usr/lib/systemd/system/sqream[0-9]*.service
 sudo mv metadataserver.conf /etc/sqream
 sudo mv metadataserver.service /etc/sqream
 sudo mv metadataserver_config.json /etc/sqream

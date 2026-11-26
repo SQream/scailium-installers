@@ -886,17 +886,8 @@ formula_advance_monit_mig
 echo "###############################################################################"
 sleep 2
 else
-#clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health_mig"
-sleep 2
 monit_backup
 formula_advance_mig
 fi
@@ -1359,6 +1350,7 @@ sudo mv  sqream*-service.conf /etc/sqream
 sudo mv  sqream*.service /etc/sqream
 sudo cp /etc/sqream/metadataserver.service /usr/lib/systemd/system
 sudo cp /etc/sqream/serverpicker.service /usr/lib/systemd/system
+sudo rm -f /usr/lib/systemd/system/sqream[0-9]*.service
 sudo cp /etc/sqream/sqream*.service /usr/lib/systemd/system
 sudo chown -R sqream:sqream /usr/local/sqream
 sudo chown -R sqream:sqream /etc/sqream
@@ -1446,17 +1438,8 @@ formula_advance_monit_mig
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health_no_meta_mig"
-sleep 2
 monit_backup
 formula_advance_monit_mig
 fi
@@ -1720,17 +1703,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health_oci"
-sleep 2
 monit_backup
 formula_advance_aws
 copy_files
@@ -1753,17 +1727,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health_no_meta_aws"
-sleep 2
 monit_backup
 formula_advance_aws
 copy_files
@@ -2049,17 +2014,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health_oci"
-sleep 2
 monit_backup
 formula_advance_oci
 copy_files
@@ -2082,17 +2038,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health_no_meta"
-sleep 2
 monit_backup
 formula_advance_oci
 copy_files
@@ -2115,17 +2062,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-echo "###############################################################################"
-logit "Error: Monit is not installed Continue install without Monit"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: reconfig_monit_service_health_aws"
-sleep 2
 monit_backup
 formula_advance_oci
 move_advance_conf
@@ -2149,17 +2087,8 @@ echo "##########################################################################
 logit "Success: reconfig_monit_service_health_no_meta_oci"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: reconfig_monit_service_health_no_meta_oci"
-sleep 2
 monit_backup
 formula_advance_oci
 move_advance_conf
@@ -3047,17 +2976,8 @@ echo "##########################################################################
 logit "Success: reconfig_monit_service_health_no_meta_aws"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: reconfig_monit_service_health_no_meta_aws"
-sleep 2
 monit_backup
 formula_advance_aws
 move_advance_conf
@@ -3080,17 +3000,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-echo "###############################################################################"
-logit "Error: Monit is not installed Continue install without Monit"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: reconfig_monit_service_health_aws"
-sleep 2
 monit_backup
 formula_advance_aws
 move_advance_conf
@@ -3740,19 +3651,20 @@ clear
 echo "
 ##################################################################################################
 ##################################################################################################
-# SQream Installation Completed to Start SQream add License file to /etc/sqream and then         #
-# sudo systemctl start monit                                                                     #
-# sudo monit start all                                                                           #
-# sudo monit status                                                                              #
+# WARNING: Monit is NOT installed                                                                #
+# SQream services are not supervised and will not be restarted automatically                     #
+##################################################################################################
+# SQream Installation Completed without Monit                                                    #
+# To Start SQream add License file to /etc/sqream and then start the services manually:          #
+# sudo systemctl start metadataserver serverpicker   (on the metadata server host)               #
+# sudo systemctl start sqream1 sqream2 ...           (one service per worker)                    #
 # To View Installer logfile        > more /tmp/sqream-installV1.log                              #
 # To View Summary logfile          > more /tmp/sqreamdb-summary.log                              #
 ##################################################################################################
 ##################################################################################################
-# If you wish to install Monit later.                                                            #
-# Monit backup configuration file can be found in /etc/sqream/monitrc                            #
-# Just copy it under /etc/monit.d/                                                               #
-# then do:                                                                                       # 
-# sudo monit reload                                                                              #
+# To install Monit later:                                                                        #
+# sudo yum install -y monit                                                                      #
+# sudo ./scailium-install-v1.sh -monit                                                           #
 ##################################################################################################"
 logit "Success: Done installing SQreamDB"
 }
@@ -3836,6 +3748,145 @@ sudo systemctl daemon-reload
 logit "Success: move_advance_conf"
 }
 
+############## monit_not_installed ##############################################################################################################
+monit_not_installed () {
+logit "Started monit_not_installed"
+clear
+echo "##################################################################################################"
+echo "##################################################################################################"
+echo "# WARNING: Monit is NOT installed"
+echo "# SQream services will not be supervised or restarted automatically"
+echo "# To install Monit: sudo yum install -y monit   (from EPEL), then run the installer again"
+echo "# or continue now and later run: sudo ./scailium-install-v1.sh -monit"
+echo "##################################################################################################"
+echo "##################################################################################################"
+read -p "Continue without Monit? (y/N) " yN
+case $yN in
+y|Y )
+logit "Warnning: Monit is not installed Continue install without Monit"
+;;
+*)
+echo "Installation stopped. Install Monit and run the installer again"
+logit "Error: Monit is not installed, installation stopped"
+exit 1
+;;
+esac
+logit "Success: monit_not_installed"
+}
+############## monit_configure ##################################################################################################################
+monit_configure () {
+logit "Started monit_configure"
+if [ ! -f  /usr/lib/systemd/system/monit.service ] &> /dev/null
+then
+clear
+echo "##################################################################################################"
+echo "# ERROR: Monit is NOT installed"
+echo "# To install Monit: sudo yum install -y monit   (from EPEL)"
+echo "# then run: sudo ./scailium-install-v1.sh -monit"
+echo "##################################################################################################"
+logit "Error: monit_configure - Monit is not installed"
+exit 1
+fi
+clear
+echo "##################################################################################################"
+echo "Configure Monit for the currently installed SQream services"
+echo "##################################################################################################"
+read -p "Does this host run the SQream metadata server and server picker ? (y/N) " yN
+workers=$(ls /etc/sqream/ | grep -E '^sqream[0-9]+_config\.json$' | sed 's/_config\.json$//' | sort -V)
+if [[ $yN != [yY] && -z $workers ]]; then
+echo "##################################################################################################"
+echo "# ERROR: No SQream services found to monitor (no /etc/sqream/sqreamN_config.json)"
+echo "##################################################################################################"
+logit "Error: monit_configure - No SQream services found"
+exit 1
+fi
+sudo mkdir -p /etc/monit.d
+if [ -f /etc/monit.d/monitrc ]; then
+sudo cp /etc/monit.d/monitrc /etc/sqream/monitrc_backup_$today
+logit "Success: /etc/monit.d/monitrc backup to /etc/sqream/monitrc_backup_$today"
+fi
+cat <<EOF | sudo tee /etc/monit.d/monitrc > /dev/null
+set daemon  5              # check services at 30 seconds intervals
+set log syslog
+
+EOF
+services=""
+if [[ $yN == [yY] ]]; then
+cat <<EOF | sudo tee -a /etc/monit.d/monitrc > /dev/null
+#METADATASERVER-START
+check process metadataserver with pidfile /var/run/metadataserver.pid
+start program = "/usr/bin/systemctl start metadataserver"
+stop program = "/usr/bin/systemctl stop metadataserver"
+#METADATASERVER-END
+#SERVERPICKER-START
+check process serverpicker with pidfile /var/run/serverpicker.pid
+start program = "/usr/bin/systemctl start serverpicker"
+stop program = "/usr/bin/systemctl stop serverpicker"
+#SERVERPICKER-END
+EOF
+services="metadataserver serverpicker"
+fi
+for worker in $workers; do
+worker_id=${worker#sqream}
+cat <<EOF | sudo tee -a /etc/monit.d/monitrc > /dev/null
+#SQREAM$worker_id-START
+check process $worker with pidfile /var/run/$worker.pid
+start program = "/usr/bin/systemctl start $worker"
+stop program = "/usr/bin/systemctl stop $worker"
+#SQREAM$worker_id-END
+EOF
+services="$services $worker"
+done
+for svc in cbo-backend cbo-client md-service iceberg-service; do
+if [ -f /usr/lib/systemd/system/$svc.service ]; then
+cat <<EOF | sudo tee -a /etc/monit.d/monitrc > /dev/null
+
+check process $svc with pidfile /var/run/$svc.pid
+start program =  "/usr/bin/systemctl start $svc.service"
+stop program =  "/usr/bin/systemctl stop $svc.service"
+EOF
+services="$services $svc"
+fi
+done
+if [ -f /etc/monit.d/logging ]
+then
+sudo sed -i 's/^\([[:space:]]*\)set logfile/\1set log/' /etc/monit.d/logging
+fi
+if ! sudo monit -t &> /dev/null; then
+if [ -f /etc/sqream/monitrc_backup_$today ]; then
+sudo cp /etc/sqream/monitrc_backup_$today /etc/monit.d/monitrc
+else
+sudo rm -f /etc/monit.d/monitrc
+fi
+echo "##################################################################################################"
+echo "# ERROR: Monit configuration check failed (sudo monit -t), previous configuration restored"
+echo "##################################################################################################"
+sudo monit -t
+logit "Error: monit_configure - monit -t failed, previous configuration restored"
+exit 1
+fi
+sudo cp /etc/monit.d/monitrc /etc/sqream
+sudo systemctl enable monit &> /dev/null
+logit "Success: monit_configure - services:$services"
+clear
+echo "##################################################################################################"
+echo "##################################################################################################"
+echo "# Monit configured in /etc/monit.d/monitrc for:"
+echo "#$services"
+if systemctl is-active --quiet monit; then
+sudo monit reload &> /dev/null
+echo "# Monit is running and was reloaded"
+echo "# sudo monit status"
+else
+echo "# Monit is enabled but not started. To Start SQream add License file to /etc/sqream and then"
+echo "# sudo systemctl start monit"
+echo "# sudo monit start all"
+echo "# sudo monit status"
+fi
+echo "##################################################################################################"
+echo "##################################################################################################"
+logit "Success: monit_configure"
+}
 ############## monit_backup ####################################################################################################################
 monit_backup () {
 logit "Started monit_backup"
@@ -3899,6 +3950,8 @@ logit "Success: install_sqream_serverpicker"
 copy_files() {
 logit "Started copy_files"
 sudo mkdir -p /etc/sqream
+sudo rm -f /etc/sqream/sqream[0-9]*_config.json /etc/sqream/sqream[0-9]*-service.conf /etc/sqream/sqream[0-9]*.service
+sudo rm -f /usr/lib/systemd/system/sqream[0-9]*.service
 sudo mv metadataserver.conf /etc/sqream
 sudo mv metadataserver.service /etc/sqream
 sudo mv metadataserver_config.json /etc/sqream
@@ -4398,17 +4451,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-echo "###############################################################################"
-logit "Error: Monit is not installed Continue install without Monit"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: reconfig_monit_service_health"
-sleep 2
 monit_backup
 formula_advance
 move_advance_conf
@@ -4433,17 +4477,8 @@ echo "##########################################################################
 logit "Success: reconfig_monit_service_health_no_meta"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: reconfig_monit_service_health_no_meta"
-sleep 2
 monit_backup
 formula_advance
 move_advance_conf
@@ -4466,17 +4501,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health_no_meta"
-sleep 2
 monit_backup
 formula_advance
 copy_files
@@ -4497,17 +4523,8 @@ monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health_meta"
-sleep 2
 monit_backup
 fi
 }
@@ -4527,17 +4544,8 @@ end_monit
 echo "###############################################################################"
 sleep 2
 else
-clear
-echo "###############################################################################"
-echo "Monit is not installed."
-logit "Warnning: Monit is not installed Continue install without Monit"
-echo "###############################################################################"
-echo "Continue install without Monit"
-echo "###############################################################################"
-echo "You will need to start all SQream services manually"
-echo "###############################################################################"
+monit_not_installed
 logit "Success: check_monit_service_health"
-sleep 2
 monit_backup
 formula_advance
 copy_files
@@ -5145,6 +5153,9 @@ help ()
   echo "-a,                     Reconfig Scailium On-Prem with Monit"
   echo "                        example: sudo ./scailium-install-v1.sh -a "
   echo "---------------------------------------------------------------------------------------------------"
+  echo "-monit,                 Configure Monit for the currently installed Scailium services"
+  echo "                        example: sudo ./scailium-install-v1.sh -monit "
+  echo "---------------------------------------------------------------------------------------------------"
   echo "-u,                     Upgrade Scailium Version"
   echo "                        example: sudo ./scailium-install-v1.sh -u < path to SQreamDB Package> "
   echo "---------------------------------------------------------------------------------------------------"
@@ -5549,6 +5560,12 @@ shift;
   iceberg_monit
   shift;
   ;;  
+-monit|--configure_monit)
+  shift;
+  run_with_sudo
+  monit_configure
+  shift;
+  ;;
 -remig|--reconfigure_mig_support)
   shift;
   run_with_sudo
