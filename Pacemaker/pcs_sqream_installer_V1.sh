@@ -565,8 +565,7 @@ fi
 check_permissions_and_folders()
 {
 logit "Started check_permissions_and_folders"
-SQVER1=$(echo "${TARFILE}"| sed "s/.*\///") 
-SQVER=${SQVER1%.*.*.*}
+set_sqver
 clear
 if [ -f /etc/sqream/sqream-admin-config.json ]
 then 
@@ -588,13 +587,7 @@ if
 sudo rm -f  /usr/local/sqream
 logit "Success: remove SQream old Link" 
 fi
-if
-SQVER1=$(echo "${TARFILE}"| sed "s/.*\///") 
-SQVER=${SQVER1%.*.*.*}
-[ -d /usr/local/${SQVER} ];then
-sudo mv  /usr/local/${SQVER} /usr/local/sqream_${today}
-logit "Success: moving /usr/local/$SQVER to /usr/local/sqream_$today"
-fi
+backup_package_dir
 sudo mkdir -p /etc/sqream
 sudo chown -R sqream:sqream /etc/sqream
 sudo mv license.enc /etc/sqream &> /dev/null
@@ -1654,12 +1647,42 @@ logit "Success, sqream_temp Not Exist"
 fi
 }
 
+############################ set_sqver #########################################################################################################
+# Package folder name = package file name without the .tar.gz ending
+# e.g. /tmp/sqream-db-v4.13.0.x86_64.tar.gz -> /usr/local/sqream-db-v4.13.0.x86_64
+set_sqver()
+{
+SQVER=$(basename "${TARFILE}")
+SQVER=${SQVER%.tar.gz}
+if [ -z "${SQVER}" ] || [ "${SQVER}" = "sqream" ]; then
+echo "ERROR: package file name '${TARFILE}' cannot be used as the /usr/local folder name"
+echo "Rename the package to include its version, e.g. sqream-db-v4.13.0.x86_64.tar.gz"
+logit "Error: set_sqver - package file name '${TARFILE}' cannot be used as the /usr/local folder name"
+exit 1
+fi
+}
+############################ backup_package_dir ################################################################################################
+# Same package installed again: rename the existing /usr/local/${SQVER}
+# to the first free /usr/local/${SQVER}_1, _2, _3 ...
+backup_package_dir()
+{
+logit "Started backup_package_dir"
+if [ -e /usr/local/${SQVER} ]; then
+n=1
+while [ -e /usr/local/${SQVER}_${n} ]; do
+n=$((n+1))
+done
+sudo mv /usr/local/${SQVER} /usr/local/${SQVER}_${n}
+echo "/usr/local/${SQVER} already exists, renamed to /usr/local/${SQVER}_${n}"
+logit "Success: moving /usr/local/${SQVER} to /usr/local/${SQVER}_${n}"
+fi
+logit "Success: backup_package_dir"
+}
 ############################ Move SQream Package to Relevant Folders ###########################################################################
 move_package()
 {
 logit "Started move_package"
-SQVER1=$(echo "${TARFILE}"| sed "s/.*\///") 
-SQVER=${SQVER1%.*.*.*}
+set_sqver
 sudo mv /tmp/sqreampkg/sqream /usr/local/${SQVER}
 sudo chown -R sqream:sqream /usr/local/${SQVER}
 logit "Success: move_package"

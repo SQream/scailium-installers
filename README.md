@@ -113,7 +113,7 @@ No flags — it walks the host checks in order (`sqream` user, shell, sudoers, g
 
 | Path | Contents |
 |---|---|
-| `/usr/local/<package-version>` | Extracted package, symlinked as `/usr/local/sqream` |
+| `/usr/local/<package name without .tar.gz>` | Extracted package, symlinked as `/usr/local/sqream`. Installing the same package again renames the existing folder to `<name>_1`, then `_2`, … |
 | `/etc/sqream/` | Worker configs (`sqreamN_config.json`), service env files, legacy config, license |
 | `/usr/lib/systemd/system/` | `sqreamN.service`, `metadataserver.service`, `serverpicker.service` |
 | `/etc/monit.d/monitrc` | monit process supervision for every worker and service |

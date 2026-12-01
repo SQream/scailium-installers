@@ -82,7 +82,7 @@ Because the templates are only valid JSON *after* substitution, `jq` can only be
 
 The repo and product were renamed SQream → Scailium (commit `c3cf469`), but every path, user, service, and log name on the target host is still `sqream`. Only user-facing echo text and script filenames carry "Scailium".
 
-- Package: extracted to `/tmp/sqreampkg`, moved to `/usr/local/${SQVER}`, symlinked as `/usr/local/sqream`. `SQVER` is derived as `${basename%.*.*.*}` — the package filename must be `<name>.<x>.<y>.tar.gz`-shaped or the path is wrong.
+- Package: extracted to `/tmp/sqreampkg`, moved to `/usr/local/${SQVER}`, symlinked as `/usr/local/sqream`. `SQVER` is the package file name minus `.tar.gz` (`set_sqver`); if `/usr/local/${SQVER}` already exists, `backup_package_dir` renames it to the first free `${SQVER}_N` (N = 1, 2, …). Both helpers exist in the engine and Pacemaker installers.
 - Config: `/etc/sqream/` (owned by `sqream:sqream`). Logs: `/var/log/sqream/`. Units: `/usr/lib/systemd/system/`.
 - Supervision: monit — `/etc/monit.d/monitrc` in the monit paths, `/etc/sqream/monitrc` in the older/pcs paths. Both appear in the file; match the surrounding function.
 - Ports: worker `4999+N` / SSL `5099+N`, metadata server `3105`, CBO client `6666`, backend `6665`, md-service `6668`.
