@@ -85,7 +85,7 @@ The repo and product were renamed SQream → Scailium (commit `c3cf469`), but ev
 - Package: extracted to `/tmp/sqreampkg`, moved to `/usr/local/${SQVER}`, symlinked as `/usr/local/sqream`. `SQVER` is the package file name minus `.tar.gz` (`set_sqver`); if `/usr/local/${SQVER}` already exists, `backup_package_dir` renames it to the first free `${SQVER}_N` (N = 1, 2, …). Both helpers exist in the engine and Pacemaker installers.
 - Config: `/etc/sqream/` (owned by `sqream:sqream`). Logs: `/var/log/sqream/`. Units: `/usr/lib/systemd/system/`.
 - Supervision: monit — `/etc/monit.d/monitrc` in the monit paths, `/etc/sqream/monitrc` in the older/pcs paths. Both appear in the file; match the surrounding function.
-- Ports: worker `4999+N` / SSL `5099+N`, metadata server `3105`, CBO client `6666`, backend `6665`, md-service `6668`.
+- Ports: worker `4999+N` / SSL `5099+N`, metadata server `3105`, cbo-service `6666`, md-service `6668`.
 - Install logs: `/tmp/sqream-installV1.log` (`-L`), `/tmp/sqreamdb-summary.log` (`-S`), `/tmp/pcs_sqream_installer_V1.log`, `/tmp/sq-studio_install.log`, `/tmp/sqream-sqdiag.log`.
 
 ## MIG mode

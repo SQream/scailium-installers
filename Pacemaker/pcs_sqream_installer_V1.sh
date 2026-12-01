@@ -1894,36 +1894,35 @@ case $yN in
 esac
 }
 ################################# CBO installer #################################################################################
+# CBO = cbo-service (bin/compiler-frontend.jar, port 6666) + md-service (bin/metadata_service, port 6668)
 cbo_installer() {
+logit "Started cbo_installer"
 clear
 echo "##########################################################################################################################################"
-if  [ ! -f /usr/local/sqream/bin/cbo-backend ];then
-echo "SQreamDB package has no CBO support"
+if  [ ! -f /usr/local/sqream/bin/compiler-frontend.jar ];then
+echo "SQreamDB package has no CBO support (/usr/local/sqream/bin/compiler-frontend.jar not found)"
 echo "##########################################################################################################################################"
+logit "Error: cbo_installer - /usr/local/sqream/bin/compiler-frontend.jar not found"
 exit
 fi
 echo "##########################################################################################################################################"
 sudo cp /usr/local/sqream/service/md-service.service /usr/lib/systemd/system/
-cp /usr/local/sqream/etc/md-service.conf /etc/sqream
-cp /usr/local/sqream/etc/cbo-backend.conf /etc/sqream
-sudo cp /usr/local/sqream/service/cbo*.service /usr/lib/systemd/system/
 MD_HOST=$(cat /etc/sqream/sqream1_config.json | grep 'metadataServerIp' | sed -e 's/.*://' | sed -e 's/[" ]*//' | sed -e 's/["],$//')
 echo "##########################################################################################################################################"
 echo "Welcome to SQream CBO installer"
+if  [ -f /usr/local/sqream/hdfs/jdk/bin/java ];then
+echo "Java Found"
+JAVA_HOME=/usr/local/sqream/hdfs/jdk
+else
+echo "Java Not Found"
 echo "Please Enter JAVA_HOME PATH"
 read JAVA_HOME
+JAVA_HOME=${JAVA_HOME%/}
 if  [ ! -f $JAVA_HOME/bin/java ];then
 echo "No JAVA_HOME Found"
 exit
 fi
-#echo "##########################################################################################################################################"
-#echo "Please insert BACKEND HOST IP Address"
-#read BACKEND_HOST
-#while [ -z "$BACKEND_HOST" ]
-#do      printf 'Please insert BACKEND HOST IP Address: '
-#        read -r BACKEND_HOST
-#        [ -z "$BACKEND_HOST" ] && echo 'BACKEND HOST IP Address cannot be empty; try again.'
-#done
+fi
 echo "##########################################################################################################################################"
 echo "Your current Metadataserver IP: $MD_HOST"
 read -p "Do you want to change Metadataserver IP ? (y/N) " yN
@@ -1935,57 +1934,28 @@ do      printf 'Please insert METADATA HOST IP Address: '
         read -r MD_HOST
         [ -z "$MD_HOST" ] && echo 'METADATA HOST IP Address cannot be empty; try again.'
 done
-cat <<EOF | tee /etc/sqream/cbo-client.conf > /dev/null
-JAVA_HOME=/home/sqream/jdk-17.0.10
-BINDIR=/usr/local/sqream/bin
-RUN_USER=sqream
-LOG_DIR=/var/log/sqream
-CONFDIR=/etc/sqream/
-JAR=compiler-frontend.jar
-CBO_PORT=6666
-BACKEND_HOST=127.0.0.1
-BACKEND_PORT=6665
-MD_PORT=6668
-MD_HOST=127.0.0.1
-TMEM=16m
-MEM=8g
-LOGLEVEL=INFO
-EOF
-cat <<EOF | tee /etc/sqream/md-service.conf > /dev/null
-SERVICE_NAME=md-service
-RUN_USER=sqream
-BINDIR=/usr/local/sqream/bin
-BINFILE=metadata_service
-LOG_DIR=/var/log/sqream
-CONFDIR=/etc/sqream/
-MDS_PORT=6668
-MDS_ADDRESS=0.0.0.0
-MD_SERVER_PORT=3105
-MD_SERVER_ADDR=$MD_HOST
-EOF
 ;;
 * )
 echo "##########################################################################################################################################"
 echo "stay with current METADATA HOST IP Address: $MD_HOST"
 echo "##########################################################################################################################################"
-MD_HOST=$MD_HOST
-cat <<EOF | tee /etc/sqream/cbo-client.conf > /dev/null
-JAVA_HOME=/home/sqream/jdk-17.0.10
+;;
+esac
+cat <<EOF | sudo tee /etc/sqream/cbo-service.conf > /dev/null
+JAVA_HOME=$JAVA_HOME
 BINDIR=/usr/local/sqream/bin
 RUN_USER=sqream
 LOG_DIR=/var/log/sqream
 CONFDIR=/etc/sqream/
 JAR=compiler-frontend.jar
 CBO_PORT=6666
-BACKEND_HOST=127.0.0.1
-BACKEND_PORT=6665
 MD_PORT=6668
 MD_HOST=127.0.0.1
 TMEM=16m
 MEM=8g
 LOGLEVEL=INFO
 EOF
-cat <<EOF | tee /etc/sqream/md-service.conf > /dev/null
+cat <<EOF | sudo tee /etc/sqream/md-service.conf > /dev/null
 SERVICE_NAME=md-service
 RUN_USER=sqream
 BINDIR=/usr/local/sqream/bin
@@ -1997,12 +1967,36 @@ MDS_ADDRESS=0.0.0.0
 MD_SERVER_PORT=3105
 MD_SERVER_ADDR=$MD_HOST
 EOF
-;;
-esac
+cat <<'EOF' | sudo tee /usr/lib/systemd/system/cbo-service.service > /dev/null
+[Unit]
+Description=CBO Service for SQreamDB
+Documentation=http://docs.sqream.com/latest/manual/
+After=network-online.target
+Wants=network-online.target
 
+[Service]
+Type=simple
+EnvironmentFile=/etc/sqream/cbo-service.conf
+
+ExecStart=/bin/su -p $RUN_USER -c "${JAVA_HOME}/bin/java -Xss${TMEM} -Xmx${MEM} -Droot.logging=${LOGLEVEL} -jar ${BINDIR}/${JAR} --server.port=${CBO_PORT} >> ${LOG_DIR}/cbo-service.log 2>&1"
+
+# Capture the *java* PID (not wrapper shells), scoped to jar+port
+ExecStartPost=/bin/sh -c 'sleep 1; pgrep -u $RUN_USER -n -f "java .* -jar ${BINDIR}/${JAR} .*--server[.]port=${CBO_PORT}([[:space:]]|$)" > /var/run/cbo-service.pid'
+
+ExecStop=/bin/sh -c 'kill -TERM $(cat /var/run/cbo-service.pid)'
+ExecStopPost=/bin/sh -c 'sleep 2; kill -KILL $(cat /var/run/cbo-service.pid) 2>/dev/null || true'
+ExecStopPost=/bin/rm -f /var/run/cbo-service.pid
+
+KillMode=process
+TimeoutSec=30s
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
+EOF
+sudo chown -R sqream:sqream /etc/sqream
 sudo systemctl daemon-reload
-sudo systemctl enable --now cbo-backend.service
-sudo systemctl enable --now cbo-client.service
+sudo systemctl enable --now cbo-service.service
 sudo systemctl enable --now md-service.service
 echo "###################################################################################################"
 echo "CBO installed successfuly"
@@ -2011,10 +2005,10 @@ sleep 3
 echo "###################################################################################################"
 echo '
 to check CBO services:
-sudo systemctl status cbo-backend.service
-sudo systemctl status cbo-client.service
+sudo systemctl status cbo-service.service
 sudo systemctl status md-service.service'
 echo "###################################################################################################"
+logit "Success: cbo_installer"
 }
 #################################################### HELP ########################################################################
 help ()

@@ -80,7 +80,7 @@ sudo cp Scailium_Engine/scailium-services /etc/logrotate.d/
 | `-oci <pkg>` / `-reoci` | Install / reconfigure on OCI |
 | `-mig <pkg>` / `-remig` | Install / reconfigure with NVIDIA MIG support |
 | `-metadata <pkg>` / `-remetadata` | Metadata server only, no workers |
-| `-cbo` | Install the CBO components (`cbo-backend`, `cbo-client`, `md-service`) |
+| `-cbo` | Install the CBO components (`cbo-service` = `compiler-frontend.jar`, `md-service`) |
 | `-iceberg` | Enable Iceberg support (requires CBO) |
 | `-E` / `-EA` | Expert reconfiguration — edit worker JSON configs directly |
 | `-ldap` | Configure an LDAP connection |
@@ -143,7 +143,7 @@ No flags — it walks the host checks in order (`sqream` user, shell, sudoers, g
 
 Existing `/etc/sqream` is backed up to `/etc/sqream_etc_backup_<timestamp>` before a fresh install.
 
-Ports: worker *N* listens on `4999+N` (SSL `5099+N`), metadata server on `3105`, CBO client `6666`, CBO backend `6665`, md-service `6668`.
+Ports: worker *N* listens on `4999+N` (SSL `5099+N`), metadata server on `3105`, CBO service `6666`, md-service `6668`.
 
 ## Logs
 
