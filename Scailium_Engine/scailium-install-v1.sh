@@ -4570,6 +4570,286 @@ copy_files
 end
 fi
 }
+#################################### AMD GPU package (-amd) ####################################################################################
+# -amd installs the AMD build of Scailium (HIP / ROCm 7.2.4, Ubuntu 24.04) like -f, with three differences:
+#   - no nvidia-smi / CUDA: the GPUs are counted with the package's own bin/rocminfo (amdgpu driver);
+#   - worker JSON: the same keys as -f (the engine reads gpu and cudaMemQuota on AMD too), with
+#     cudaMemQuota defaulting to 90% / workers per GPU, as the AMD start script (sqream-amd.sh) does;
+#   - /etc/sqream/sqream_env.sh gets the AMD settings sqreamd needs, and lib/hipdf points to the regex
+#     build for this GPU.
+############################################## check_amd_package ##############################################################################
+check_amd_package () {
+logit "Started check_amd_package"
+if [ ! -f /usr/local/sqream/lib/libamdhip64.so.7 ]; then
+echo "##########################################################################################################################################"
+echo "ERROR: /usr/local/sqream is not an AMD package (no lib/libamdhip64.so.7). For an NVIDIA package use -f"
+echo "##########################################################################################################################################"
+logit "Error: check_amd_package - /usr/local/sqream/lib/libamdhip64.so.7 not found"
+exit 1
+fi
+# The installer itself runs AMD binaries (create_storage: SqreamStorage), which hang at start-up without
+# this (see amd_environment): set for everything it starts from here on.
+export TCMALLOC_STACKTRACE_METHOD=x86
+export ROCBLAS_USE_HIPBLASLT=0
+logit "Success: check_amd_package"
+}
+############################################## amd_gpu_info ###################################################################################
+amd_gpu_info () {
+logit "Started amd_gpu_info"
+# One rocminfo agent named gfx... per GPU; the package's rocminfo needs only the amdgpu driver (/dev/kfd).
+num_gpus=0
+if [ -x /usr/local/sqream/bin/rocminfo ]; then
+num_gpus=$(/usr/local/sqream/bin/rocminfo 2>/dev/null | grep -cE '^ *Name: +gfx[0-9a-f]+')
+fi
+echo "##########################################################################################################################################"
+if [ "$num_gpus" -lt 1 ]; then
+echo "No AMD GPU visible to rocminfo (is the amdgpu driver loaded? /dev/kfd)"
+read -p "Enter the number of AMD GPUs on this server: " num_gpus
+while ! [[ "$num_gpus" =~ ^[1-9][0-9]*$ ]]
+do	printf 'Enter the number of AMD GPUs on this server: '
+	read -r num_gpus
+done
+logit "Warning: amd_gpu_info - rocminfo sees no GPU, $num_gpus entered"
+fi
+echo "Number of GPUs: $num_gpus"
+i=0
+for f in /sys/class/drm/card*/device/mem_info_vram_total; do
+[ -r "$f" ] || continue
+echo "##########################################################################################################################################"
+echo "Total GPU Memory per GPU Card ID"
+echo "GPU $i: $(( $(cat $f) / 1048576 )) MB"
+i=$((i + 1))
+done
+echo "##########################################################################################################################################"
+logit "Success: amd_gpu_info $num_gpus GPU(s)"
+}
+############################################## amd_workers_per_gpu ############################################################################
+# formula_advance_monit / formula_advance without nvidia-smi: workers and cudaMemQuota per GPU
+amd_workers_per_gpu () {
+logit "Started amd_workers_per_gpu"
+amd_gpu_info
+current_worker_id=1
+gpu_id=0
+while [ $gpu_id -lt $num_gpus ]; do
+echo "Enter the number of workers you want to run on GPU $gpu_id: "
+read worker_count_gpu
+echo "##########################################################################################################################################"
+while [ -z "$worker_count_gpu" ]
+do	printf "Enter the number of workers you want to run on GPU $gpu_id: "
+	read -r worker_count_gpu
+	[ -z "$worker_count_gpu" ] && echo 'worker_count_gpu cannot be empty; try again.'
+done
+read -p "Do You want to customize cudaMemQuota (% of the GPU's memory per worker) ? (y/N) " yN
+echo "##########################################################################################################################################"
+case $yN in
+y )
+echo "Enter the desired cudaMemQuota value "
+read new_cuda
+echo "##########################################################################################################################################"
+ ;;
+* )
+echo "##########################################################################################################################################"
+echo "Using Default Value ( 90% / worker_count ) "
+new_cuda=$((90 / $worker_count_gpu))
+echo "##########################################################################################################################################"
+;;
+esac
+    create_config_template_file
+    if [ "$1" = monit ]; then
+    generate_config_files_monit "$gpu_id" "$worker_count_gpu"
+    else
+    generate_config_files "$gpu_id" "$worker_count_gpu"
+    fi
+    gpu_id=$((gpu_id + 1))
+done
+logit "Success: amd_workers_per_gpu"
+}
+############################################## amd_environment ################################################################################
+amd_environment () {
+logit "Started amd_environment"
+# sqreamd's unit starts it through "su -" (a login shell: the environment is cleared) after sourcing
+# /etc/sqream/sqream_env.sh, so the AMD settings go there:
+#   TCMALLOC_STACKTRACE_METHOD=x86  AMD's ROCm libraries register unwind tables at load, and with
+#                                   tcmalloc's default stack walker sqreamd hangs at start-up;
+#   ROCBLAS_USE_HIPBLASLT=0         the package leaves out hipBLASLt's kernels; rocBLAS's own serve.
+if ! grep -q '^export TCMALLOC_STACKTRACE_METHOD=x86' /etc/sqream/sqream_env.sh 2>/dev/null; then
+cat <<'EOF' | sudo tee -a /etc/sqream/sqream_env.sh > /dev/null
+
+# AMD GPU package (scailium-install-v1.sh -amd)
+export TCMALLOC_STACKTRACE_METHOD=x86
+export ROCBLAS_USE_HIPBLASLT=0
+EOF
+fi
+sudo chown sqream:sqream /etc/sqream/sqream_env.sh
+logit "Success: amd_environment"
+}
+############################################## amd_select_hipdf ###############################################################################
+amd_select_hipdf () {
+logit "Started amd_select_hipdf"
+# RLIKE / REGEXP_* use hipDF, built either for 64-wide waves (Instinct) or 32-wide (Radeon): lib/hipdf
+# points to the build with code for this server's GPU, else to the stub (hipdf-none). As sqream-amd.sh.
+gpu=$(/usr/local/sqream/bin/rocminfo 2>/dev/null | grep -oE 'Name: +gfx[0-9a-f]+' | grep -oE 'gfx[0-9a-f]+' | head -1)
+choice=hipdf-none
+for v in /usr/local/sqream/lib/hipdf-wave*; do
+[ -f "$v/GPU_TARGETS" ] && [[ ",$(cat "$v/GPU_TARGETS")," == *",$gpu,"* ]] && choice=$(basename "$v")
+done
+sudo ln -sfn "$choice" /usr/local/sqream/lib/hipdf
+sudo chown -h sqream:sqream /usr/local/sqream/lib/hipdf
+echo "Regex functions (RLIKE / REGEXP_*): $choice${gpu:+ for $gpu}"
+logit "Success: amd_select_hipdf $choice${gpu:+ for $gpu}"
+}
+############################################## amd_monit_include ##############################################################################
+amd_monit_include () {
+logit "Started amd_monit_include"
+# Ubuntu's monit reads /etc/monit/monitrc, not /etc/monit.d: include the installer's monitrc there
+if [ -f /etc/monit/monitrc ] && ! grep -qE '^ *include +/etc/monit\.d/\*' /etc/monit/monitrc; then
+echo 'include /etc/monit.d/*' | sudo tee -a /etc/monit/monitrc > /dev/null
+logit "Success: /etc/monit/monitrc includes /etc/monit.d/*"
+fi
+logit "Success: amd_monit_include"
+}
+############################################## check_monit_service_health_amd #################################################################
+check_monit_service_health_amd () {
+logit "Started check_monit_service_health_amd"
+if [ -f  /usr/lib/systemd/system/monit.service ] &> /dev/null
+then
+clear
+echo "###############################################################################"
+echo "Monit is installed."
+logit "Success: check_monit_service_health_amd"
+# Ubuntu's monit package has no /etc/monit.d, which monit and the worker stanzas write into
+sudo mkdir -p /etc/monit.d
+monit
+amd_workers_per_gpu monit
+copy_files
+amd_environment
+amd_select_hipdf
+amd_monit_include
+end_monit
+echo "###############################################################################"
+sleep 2
+else
+monit_not_installed
+logit "Success: check_monit_service_health_amd"
+monit_backup
+amd_workers_per_gpu
+copy_files
+amd_environment
+amd_select_hipdf
+end
+fi
+}
+############################################## check_monit_service_health_no_meta_amd #########################################################
+check_monit_service_health_no_meta_amd () {
+logit "Started check_monit_service_health_no_meta_amd"
+if [ -f  /usr/lib/systemd/system/monit.service ] &> /dev/null
+then
+clear
+echo "Monit is installed."
+logit "Success: check_monit_service_health_no_meta_amd"
+# Ubuntu's monit package has no /etc/monit.d, which monit and the worker stanzas write into
+sudo mkdir -p /etc/monit.d
+monit_no_meta
+amd_workers_per_gpu monit
+copy_files
+amd_environment
+amd_select_hipdf
+amd_monit_include
+end_monit
+sleep 2
+else
+monit_not_installed
+logit "Success: check_monit_service_health_no_meta_amd"
+monit_backup
+amd_workers_per_gpu
+copy_files
+amd_environment
+amd_select_hipdf
+end
+fi
+}
+#################################### Function advance_configuration_amd ########################################################################
+# advance_configuration for -amd: the same prompts, with the AMD worker set-up (no nvidia-smi)
+advance_configuration_amd () {
+logit "Started: advance_configuration_amd"
+clear
+echo "##########################################################################################################################################"
+echo "Welcome to SQream Advance Configuration (AMD GPUs)"
+echo "##########################################################################################################################################"
+hostip=$(hostname -I)
+echo "Please Enter Current Host IP Address, Select from below IP addresses list"
+echo "$hostip"
+echo "Please choose the relevant IP"
+echo "Or use 127.0.0.1 as local host"
+echo "##########################################################################################################################################"
+read machineip
+while [ -z "$machineip" ]
+do	printf 'Please Enter Current Host IP Address: '
+	read -r machineip
+	[ -z "$machineip" ] && echo 'MachineIP cannot be empty; try again.'
+done
+echo "##########################################################################################################################################"
+read -p "Will this Server host METADATA SERVER service ? (Y/n) " Yn
+echo "##########################################################################################################################################"
+case $Yn in
+n )
+echo "##########################################################################################################################################"
+echo "Please enter the METADATA SERVER IP Address"
+read metadataServerIp
+echo "##########################################################################################################################################"
+while [ -z "$metadataServerIp" ]
+do	printf 'Please Enter metadataServerIp IP Address: '
+	read -r metadataServerIp
+	[ -z "$metadataServerIp" ] && echo 'metadataServerIp cannot be empty; try again.'
+done
+echo "This Server will be connected to METADATA SERVER $metadataServerIp"
+logit "Success: This Server will be connected to METADATA SERVER $metadataServerIp"
+echo "##########################################################################################################################################"
+echo "Enter Your SQream Storage Path: "
+echo "##########################################################################################################################################"
+read cluster
+while [ -z "$cluster" ]
+do	printf 'Enter Your SQream Storage Path: '
+	read -r cluster
+	[ -z "$cluster" ] && echo 'SQream Storage Path cannot be empty; try again.'
+ done
+logit "Success: Storage Path is $cluster"
+logit "Success: advance_configuration_amd"
+create_storage
+permission_sqream
+install_sqream_serverpicker_service
+install_sqream_serverpicker
+create_service_config_template_file
+install_sqream_services
+check_monit_service_health_no_meta_amd
+limitQuery_no_meta
+;;
+* )
+echo "Continue with Standard SQream Installation"
+logit "Success: Continue with Standard SQream Installation"
+metadataServerIp=$machineip
+echo "##########################################################################################################################################"
+echo "Enter Your SQream Storage Path: "
+echo "##########################################################################################################################################"
+read cluster
+while [ -z "$cluster" ]
+do	printf 'Enter Your SQream Storage Path: '
+	read -r cluster
+	[ -z "$cluster" ] && echo 'SQream Storage Path cannot be empty; try again.'
+done
+logit "Success: Storage Path is $cluster"
+logit "Success: function advance_configuration_amd"
+create_storage
+permission_sqream
+install_sqream_serverpicker_service
+install_sqream_serverpicker
+create_service_config_template_file
+install_sqream_services
+check_monit_service_health_amd
+limitQuery
+ ;;
+esac
+}
 #################################### Function advance_configuration ############################################################################
 advance_configuration () {
 logit "Started: advance_configuration"
@@ -5168,6 +5448,9 @@ help ()
   echo "-f,                     Install Scailium On-Prem with Monit"
   echo "                        example: sudo ./scailium-install-v1.sh -f < path to SQreamDB Package> "
   echo "---------------------------------------------------------------------------------------------------"  
+  echo "-amd,                   Install Scailium for AMD GPUs (ROCm) On-Prem with Monit, as -f without CUDA"
+  echo "                        example: sudo ./scailium-install-v1.sh -amd < path to SQreamDB AMD Package> "
+  echo "---------------------------------------------------------------------------------------------------"
   echo "-a,                     Reconfig Scailium On-Prem with Monit"
   echo "                        example: sudo ./scailium-install-v1.sh -a "
   echo "---------------------------------------------------------------------------------------------------"
@@ -5251,6 +5534,33 @@ cd ..
 sudo rm -rf sqream-temp
 summary
 logit "SQream Install successfully"
+shift;
+  ;;
+
+  -amd|--amd)
+    shift;
+run_with_sudo
+check_logfile
+check_summary
+sqream_temp
+check_for_sqream_user
+check_metadata_service_health
+TARFILE=$1
+check_tar_file
+check_permissions_and_folders
+verify_and_extract
+move_package
+make_symlink
+check_amd_package
+mkdir sqream-temp
+cd sqream-temp
+install_metadata_service
+install_metadata_config_json
+advance_configuration_amd
+cd ..
+sudo rm -rf sqream-temp
+summary
+logit "SQream Install (AMD) successfully"
 shift;
   ;;
 
