@@ -84,7 +84,8 @@ The repo and product were renamed SQream → Scailium (commit `c3cf469`), but ev
 
 - Package: extracted to `/tmp/sqreampkg`, moved to `/usr/local/${SQVER}`, symlinked as `/usr/local/sqream`. `SQVER` is the package file name minus `.tar.gz` (`set_sqver`); if `/usr/local/${SQVER}` already exists, `backup_package_dir` renames it to the first free `${SQVER}_N` (N = 1, 2, …). Both helpers exist in the engine and Pacemaker installers.
 - Config: `/etc/sqream/` (owned by `sqream:sqream`). Logs: `/var/log/sqream/`. Units: `/usr/lib/systemd/system/`.
-- Supervision: monit — `/etc/monit.d/monitrc` in the monit paths, `/etc/sqream/monitrc` in the older/pcs paths. Both appear in the file; match the surrounding function.
+- Supervision (engine installer): monit — `${MONIT_DIR}/monitrc` when monit is installed, `/etc/sqream/monitrc` as the backup copy kept when it is not. Both appear in the file; match the surrounding function. `MONIT_DIR` is set at the top of the engine installer: `/etc/monit/conf.d` if it exists (Ubuntu's monit), else `/etc/monit.d` (RHEL / Rocky EPEL monit). Use it for every new monitrc write.
+- Supervision (Pacemaker installer): Pacemaker itself (`op monitor` on each resource). A Pacemaker host must not run monit — never add monit config, monit calls or the monit package to `Pacemaker/pcs_sqream_installer_V1.sh`. The engine installer's `-prepare` installs the monit package only when Pacemaker is not installed (`monit_or_pacemaker`).
 - Ports: worker `4999+N` / SSL `5099+N`, metadata server `3105`, cbo-service `6666`, md-service `6668`.
 - Install logs: `/tmp/sqream-installV1.log` (`-L`), `/tmp/sqreamdb-summary.log` (`-S`), `/tmp/pcs_sqream_installer_V1.log`, `/tmp/sq-studio_install.log`, `/tmp/sqream-sqdiag.log`.
 

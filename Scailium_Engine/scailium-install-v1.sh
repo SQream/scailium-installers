@@ -5,6 +5,13 @@ logit()
 {
     echo "[`date`] - ${*}" >> ${LOG_FILE}    
 }
+############################################ Monit config directory ##############################################################################
+# Ubuntu's monit reads /etc/monit/conf.d/*, RHEL / Rocky (EPEL) monit reads /etc/monit.d/*
+if [ -d /etc/monit/conf.d ]; then
+MONIT_DIR=/etc/monit/conf.d
+else
+MONIT_DIR=/etc/monit.d
+fi
 ########################## TOTAL RAM ##########################################################################################################
 total_ram(){
 # Get total RAM in GB (rounded down)
@@ -134,20 +141,32 @@ echo '
 check process iceberg-service with pidfile /var/run/iceberg-service.pid
 start program =  "/usr/bin/systemctl start iceberg-service.service"
 stop program =  "/usr/bin/systemctl stop iceberg-service.service"
-'| sudo tee -a   /etc/monit.d/monitrc >> /dev/null
+'| sudo tee -a   ${MONIT_DIR}/monitrc >> /dev/null
 sudo monit reload all
 logit "Success: iceberg_monit"
+}
+############################## monit_or_pacemaker ############################################################################################
+# A Pacemaker host is supervised by Pacemaker and must not run monit: install monit only where Pacemaker is not installed
+monit_or_pacemaker () {
+if rpm -q pacemaker &> /dev/null; then
+MONIT_PKG=""
+echo "Pacemaker is installed on this host: monit will not be installed"
+logit "Success: Pacemaker is installed, monit will not be installed"
+else
+MONIT_PKG=monit
+fi
 }
 ############################## Prepare_for_SQream ############################################################################################
 Prepare_for_SQream () {
 logit "Started Prepare_for_SQream "
+monit_or_pacemaker
 LinuxDistro=$(cat /etc/os-release |grep VERSION_ID |cut -d "=" -f2)
 #IS_CENTUS=$(echo ${SQ_OS_NAME} | grep CentOS | wc -l)
 
 if [[ $(echo $LinuxDistro|grep '7') ]];then
         logit "Prepare SQream for RHEL 7"
         sudo rpm -Uvh http://dl.fedoraproject.org/pub/epel/epel-release-latest-7.noarch.rpm
-        sudo yum install ntp pciutils monit zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel gdbm-devel tk-devel xz-devel sqlite-devel readline-devel bzip2-devel ncurses-devel zlib-devel -y
+        sudo yum install ntp pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel gdbm-devel tk-devel xz-devel sqlite-devel readline-devel bzip2-devel ncurses-devel zlib-devel -y
         
 
    elif [[ $(echo $LinuxDistro|grep '8') ]];then   
@@ -155,12 +174,12 @@ if [[ $(echo $LinuxDistro|grep '7') ]];then
     sudo subscription-manager repos --enable codeready-builder-for-rhel-8-x86_64-rpms
     sudo subscription-manager repos --enable rhel-8-for-x86_64-highavailability-rpms
     sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm
-    sudo dnf install chrony pciutils monit zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y 
+    sudo dnf install chrony pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y 
 elif [[ $(echo $LinuxDistro|grep '9') ]];then
 sudo subscription-manager repos --enable codeready-builder-for-rhel-9-x86_64-rpms
     sudo subscription-manager repos --enable rhel-9-for-x86_64-highavailability-rpms
     sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
-    sudo dnf install chrony pciutils monit zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
+    sudo dnf install chrony pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
     else
     echo "Unsupported OS version: $LinuxDistro"
     exit 1
@@ -775,11 +794,11 @@ logit "Started generate_config_files_monit_mig"
         sed -i "s|@sqream@|sqream${current_worker_id}.log|g" "$config_service_file"
         sed -i "s|@sqreamX-service.conf@|sqream${current_worker_id}-service.conf|g" "$service_file"
                 ######################### Monit X times###########################################################
-        echo "#SQREAM$current_worker_id-START" >> /etc/monit.d/monitrc
-        echo "check process sqream$current_worker_id with pidfile /var/run/sqream$current_worker_id.pid" >> /etc/monit.d/monitrc
-        echo start program = ' "/usr/bin/systemctl start 'sqream$current_worker_id'"' >> /etc/monit.d/monitrc
-        echo stop program = ' "/usr/bin/systemctl stop 'sqream$current_worker_id'"' >> /etc/monit.d/monitrc
-        echo "#SQREAM$current_worker_id-END" >> /etc/monit.d/monitrc
+        echo "#SQREAM$current_worker_id-START" >> ${MONIT_DIR}/monitrc
+        echo "check process sqream$current_worker_id with pidfile /var/run/sqream$current_worker_id.pid" >> ${MONIT_DIR}/monitrc
+        echo start program = ' "/usr/bin/systemctl start 'sqream$current_worker_id'"' >> ${MONIT_DIR}/monitrc
+        echo stop program = ' "/usr/bin/systemctl stop 'sqream$current_worker_id'"' >> ${MONIT_DIR}/monitrc
+        echo "#SQREAM$current_worker_id-END" >> ${MONIT_DIR}/monitrc
         ## Add Varibales X times##########################################################################
         current_worker_id=$((current_worker_id + 1))
         i=$((i + 1))
@@ -1402,7 +1421,7 @@ echo "
 ############## Monit ###########################################################################################################################
 monit () {
 logit "Started monit"
-cat <<EOF | sudo tee /etc/monit.d/monitrc > /dev/null
+cat <<EOF | sudo tee ${MONIT_DIR}/monitrc > /dev/null
 set daemon  5              # check services at 30 seconds intervals
 set log syslog
 
@@ -1417,7 +1436,7 @@ start program = "/usr/bin/systemctl start serverpicker"
 stop program = "/usr/bin/systemctl stop serverpicker"
 #SERVERPICKER-END
 EOF
-sudo cp /etc/monit.d/monitrc /etc/sqream
+sudo cp ${MONIT_DIR}/monitrc /etc/sqream
 if [ -f /etc/monit.d/logging ]
 then
 sudo sed -i 's/^\([[:space:]]*\)set logfile/\1set log/' /etc/monit.d/logging
@@ -1447,12 +1466,12 @@ fi
 ############## Monit No Meta ####################################################################################################################
 monit_no_meta () {
 logit "Started monit_no_meta"
-cat <<EOF | sudo tee /etc/monit.d/monitrc > /dev/null
+cat <<EOF | sudo tee ${MONIT_DIR}/monitrc > /dev/null
 set daemon  5              # check services at 30 seconds intervals
 set log syslog
 
 EOF
-sudo cp /etc/monit.d/monitrc /etc/sqream
+sudo cp ${MONIT_DIR}/monitrc /etc/sqream
 if [ -f /etc/monit.d/logging ]
 then
 sudo sed -i 's/^\([[:space:]]*\)set logfile/\1set log/' /etc/monit.d/logging
@@ -3663,8 +3682,9 @@ echo "
 ##################################################################################################
 ##################################################################################################
 # To install Monit later:                                                                        #
-# sudo yum install -y monit                                                                      #
-# sudo ./scailium-install-v1.sh -monit                                                           #
+# RHEL / Rocky: sudo yum install -y monit   (from EPEL)                                          #
+# Ubuntu:       sudo apt-get install -y monit                                                    #
+# then:         sudo ./scailium-install-v1.sh -monit                                             #
 ##################################################################################################"
 logit "Success: Done installing SQreamDB"
 }
@@ -3756,8 +3776,9 @@ echo "##########################################################################
 echo "##################################################################################################"
 echo "# WARNING: Monit is NOT installed"
 echo "# SQream services will not be supervised or restarted automatically"
-echo "# To install Monit: sudo yum install -y monit   (from EPEL), then run the installer again"
-echo "# or continue now and later run: sudo ./scailium-install-v1.sh -monit"
+echo "# To install Monit:  RHEL / Rocky: sudo yum install -y monit   (from EPEL)"
+echo "#                    Ubuntu:       sudo apt-get install -y monit"
+echo "# then run the installer again, or continue now and later run: sudo ./scailium-install-v1.sh -monit"
 echo "##################################################################################################"
 echo "##################################################################################################"
 read -p "Continue without Monit? (y/N) " yN
@@ -3781,7 +3802,8 @@ then
 clear
 echo "##################################################################################################"
 echo "# ERROR: Monit is NOT installed"
-echo "# To install Monit: sudo yum install -y monit   (from EPEL)"
+echo "# To install Monit:  RHEL / Rocky: sudo yum install -y monit   (from EPEL)"
+echo "#                    Ubuntu:       sudo apt-get install -y monit"
 echo "# then run: sudo ./scailium-install-v1.sh -monit"
 echo "##################################################################################################"
 logit "Error: monit_configure - Monit is not installed"
@@ -3800,19 +3822,19 @@ echo "##########################################################################
 logit "Error: monit_configure - No SQream services found"
 exit 1
 fi
-sudo mkdir -p /etc/monit.d
-if [ -f /etc/monit.d/monitrc ]; then
-sudo cp /etc/monit.d/monitrc /etc/sqream/monitrc_backup_$today
-logit "Success: /etc/monit.d/monitrc backup to /etc/sqream/monitrc_backup_$today"
+sudo mkdir -p ${MONIT_DIR}
+if [ -f ${MONIT_DIR}/monitrc ]; then
+sudo cp ${MONIT_DIR}/monitrc /etc/sqream/monitrc_backup_$today
+logit "Success: ${MONIT_DIR}/monitrc backup to /etc/sqream/monitrc_backup_$today"
 fi
-cat <<EOF | sudo tee /etc/monit.d/monitrc > /dev/null
+cat <<EOF | sudo tee ${MONIT_DIR}/monitrc > /dev/null
 set daemon  5              # check services at 30 seconds intervals
 set log syslog
 
 EOF
 services=""
 if [[ $yN == [yY] ]]; then
-cat <<EOF | sudo tee -a /etc/monit.d/monitrc > /dev/null
+cat <<EOF | sudo tee -a ${MONIT_DIR}/monitrc > /dev/null
 #METADATASERVER-START
 check process metadataserver with pidfile /var/run/metadataserver.pid
 start program = "/usr/bin/systemctl start metadataserver"
@@ -3828,7 +3850,7 @@ services="metadataserver serverpicker"
 fi
 for worker in $workers; do
 worker_id=${worker#sqream}
-cat <<EOF | sudo tee -a /etc/monit.d/monitrc > /dev/null
+cat <<EOF | sudo tee -a ${MONIT_DIR}/monitrc > /dev/null
 #SQREAM$worker_id-START
 check process $worker with pidfile /var/run/$worker.pid
 start program = "/usr/bin/systemctl start $worker"
@@ -3839,7 +3861,7 @@ services="$services $worker"
 done
 for svc in cbo-service md-service iceberg-service; do
 if [ -f /usr/lib/systemd/system/$svc.service ]; then
-cat <<EOF | sudo tee -a /etc/monit.d/monitrc > /dev/null
+cat <<EOF | sudo tee -a ${MONIT_DIR}/monitrc > /dev/null
 
 check process $svc with pidfile /var/run/$svc.pid
 start program =  "/usr/bin/systemctl start $svc.service"
@@ -3854,9 +3876,9 @@ sudo sed -i 's/^\([[:space:]]*\)set logfile/\1set log/' /etc/monit.d/logging
 fi
 if ! sudo monit -t &> /dev/null; then
 if [ -f /etc/sqream/monitrc_backup_$today ]; then
-sudo cp /etc/sqream/monitrc_backup_$today /etc/monit.d/monitrc
+sudo cp /etc/sqream/monitrc_backup_$today ${MONIT_DIR}/monitrc
 else
-sudo rm -f /etc/monit.d/monitrc
+sudo rm -f ${MONIT_DIR}/monitrc
 fi
 echo "##################################################################################################"
 echo "# ERROR: Monit configuration check failed (sudo monit -t), previous configuration restored"
@@ -3865,13 +3887,13 @@ sudo monit -t
 logit "Error: monit_configure - monit -t failed, previous configuration restored"
 exit 1
 fi
-sudo cp /etc/monit.d/monitrc /etc/sqream
+sudo cp ${MONIT_DIR}/monitrc /etc/sqream
 sudo systemctl enable monit &> /dev/null
 logit "Success: monit_configure - services:$services"
 clear
 echo "##################################################################################################"
 echo "##################################################################################################"
-echo "# Monit configured in /etc/monit.d/monitrc for:"
+echo "# Monit configured in ${MONIT_DIR}/monitrc for:"
 echo "#$services"
 if systemctl is-active --quiet monit; then
 sudo monit reload &> /dev/null
@@ -4296,11 +4318,11 @@ logit "Started generate_config_files_monit"
         sed -i "s|@sqream@|sqream${current_worker_id}.log|g" "$config_service_file"
         sed -i "s|@sqreamX-service.conf@|sqream${current_worker_id}-service.conf|g" "$service_file"
                 ######################### Monit X times###########################################################
-        echo "#SQREAM$current_worker_id-START" >> /etc/monit.d/monitrc
-        echo "check process sqream$current_worker_id with pidfile /var/run/sqream$current_worker_id.pid" >> /etc/monit.d/monitrc
-        echo start program = ' "/usr/bin/systemctl start 'sqream$current_worker_id'"' >> /etc/monit.d/monitrc
-        echo stop program = ' "/usr/bin/systemctl stop 'sqream$current_worker_id'"' >> /etc/monit.d/monitrc
-        echo "#SQREAM$current_worker_id-END" >> /etc/monit.d/monitrc
+        echo "#SQREAM$current_worker_id-START" >> ${MONIT_DIR}/monitrc
+        echo "check process sqream$current_worker_id with pidfile /var/run/sqream$current_worker_id.pid" >> ${MONIT_DIR}/monitrc
+        echo start program = ' "/usr/bin/systemctl start 'sqream$current_worker_id'"' >> ${MONIT_DIR}/monitrc
+        echo stop program = ' "/usr/bin/systemctl stop 'sqream$current_worker_id'"' >> ${MONIT_DIR}/monitrc
+        echo "#SQREAM$current_worker_id-END" >> ${MONIT_DIR}/monitrc
         ## Add Varibales X times##########################################################################
         current_worker_id=$((current_worker_id + 1))
         i=$((i + 1))
@@ -4571,7 +4593,7 @@ end
 fi
 }
 #################################### AMD GPU package (-amd) ####################################################################################
-# -amd installs the AMD build of Scailium (HIP / ROCm 7.2.4, Ubuntu 24.04) like -f, with three differences:
+# -amd installs the AMD build of Scailium (HIP / ROCm 7.2.4, Ubuntu or RHEL) like -f, with three differences:
 #   - no nvidia-smi / CUDA: the GPUs are counted with the package's own bin/rocminfo (amdgpu driver);
 #   - worker JSON: the same keys as -f (the engine reads gpu and cudaMemQuota on AMD too), with
 #     cudaMemQuota defaulting to 90% / workers per GPU, as the AMD start script (sqream-amd.sh) does;
@@ -4698,16 +4720,6 @@ sudo chown -h sqream:sqream /usr/local/sqream/lib/hipdf
 echo "Regex functions (RLIKE / REGEXP_*): $choice${gpu:+ for $gpu}"
 logit "Success: amd_select_hipdf $choice${gpu:+ for $gpu}"
 }
-############################################## amd_monit_include ##############################################################################
-amd_monit_include () {
-logit "Started amd_monit_include"
-# Ubuntu's monit reads /etc/monit/monitrc, not /etc/monit.d: include the installer's monitrc there
-if [ -f /etc/monit/monitrc ] && ! grep -qE '^ *include +/etc/monit\.d/\*' /etc/monit/monitrc; then
-echo 'include /etc/monit.d/*' | sudo tee -a /etc/monit/monitrc > /dev/null
-logit "Success: /etc/monit/monitrc includes /etc/monit.d/*"
-fi
-logit "Success: amd_monit_include"
-}
 ############################################## check_monit_service_health_amd #################################################################
 check_monit_service_health_amd () {
 logit "Started check_monit_service_health_amd"
@@ -4717,14 +4729,11 @@ clear
 echo "###############################################################################"
 echo "Monit is installed."
 logit "Success: check_monit_service_health_amd"
-# Ubuntu's monit package has no /etc/monit.d, which monit and the worker stanzas write into
-sudo mkdir -p /etc/monit.d
 monit
 amd_workers_per_gpu monit
 copy_files
 amd_environment
 amd_select_hipdf
-amd_monit_include
 end_monit
 echo "###############################################################################"
 sleep 2
@@ -4747,14 +4756,11 @@ then
 clear
 echo "Monit is installed."
 logit "Success: check_monit_service_health_no_meta_amd"
-# Ubuntu's monit package has no /etc/monit.d, which monit and the worker stanzas write into
-sudo mkdir -p /etc/monit.d
 monit_no_meta
 amd_workers_per_gpu monit
 copy_files
 amd_environment
 amd_select_hipdf
-amd_monit_include
 end_monit
 sleep 2
 else
@@ -5256,6 +5262,7 @@ logit "Success: formula_advance"
 }
 ##################### Check  OS Version #########################################################################################
 check_os_version () {
+monit_or_pacemaker
 LinuxDistro=$(cat /etc/os-release |grep VERSION_ID |cut -d "=" -f2| sed -e 's/[" ]*//' | sed -e 's/[ "]$//'| cut -c -1)
 
 if [[ $(echo $LinuxDistro|grep '7') ]];then
@@ -5263,7 +5270,7 @@ if [[ $(echo $LinuxDistro|grep '7') ]];then
    sudo subscription-manager repos --enable rhel-7-server-optional-rpms
    sudo rpm -Uvh http://dl.fedoraproject.org/pub/epel/epel-release-latest-7.noarch.rpm
    sudo yum install epel-release -y
-   sudo yum install ntp pciutils monit zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel gdbm-devel tk-devel xz-devel sqlite-devel readline-devel bzip2-devel ncurses-devel zlib-devel -y
+   sudo yum install ntp pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel gdbm-devel tk-devel xz-devel sqlite-devel readline-devel bzip2-devel ncurses-devel zlib-devel -y
    
 else
    echo "OS Version 8"
@@ -5271,7 +5278,7 @@ else
    sudo subscription-manager repos --enable rhel-8-for-x86_64-appstream-rpms
    sudo subscription-manager repos --enable rhel-8-for-x86_64-baseos-rpms
    sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm -y
-   sudo dnf install chrony pciutils monit zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
+   sudo dnf install chrony pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
 fi
 }
 ###################################### Copy All Created Config files and Services only for Metadata ############################################
@@ -5398,8 +5405,8 @@ WantedBy=multi-user.target
 EOF
 sudo chown -R sqream:sqream /etc/sqream
 sudo systemctl daemon-reload
-if [ -f /etc/monit.d/monitrc ]; then
-sudo sed -i '/^check process \(cbo-service\|md-service\) /,/^stop program/d' /etc/monit.d/monitrc
+if [ -f ${MONIT_DIR}/monitrc ]; then
+sudo sed -i '/^check process \(cbo-service\|md-service\) /,/^stop program/d' ${MONIT_DIR}/monitrc
 fi
 echo '
 check process cbo-service with pidfile /var/run/cbo-service.pid
@@ -5409,7 +5416,7 @@ stop program =  "/usr/bin/systemctl stop cbo-service.service"
 check process md-service with pidfile /var/run/md-service.pid
 start program =  "/usr/bin/systemctl start md-service.service"
 stop program =  "/usr/bin/systemctl stop md-service.service"
-'| sudo tee -a   /etc/monit.d/monitrc >> /dev/null
+'| sudo tee -a   ${MONIT_DIR}/monitrc >> /dev/null
 json_file=/etc/sqream/sqream_config_legacy.json
 jq '.developerMode = true  | .useGrpcCompiler = true'   "$json_file" > temp.json && mv temp.json "$json_file"
 sudo monit reload all

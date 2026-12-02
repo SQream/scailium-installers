@@ -41,7 +41,7 @@ The installers are **interactive** — they prompt for the host IP, whether the 
 ## AMD GPUs (`-amd`)
 
 `sudo ./scailium-install-v1.sh -amd <AMD package>.tar.gz` installs the AMD build of the engine (HIP on ROCm
-7.2.4, built for Ubuntu 24.04) the way `-f` installs the NVIDIA one — same prompts, same `/etc/sqream`
+7.2.4, on Ubuntu or RHEL) the way `-f` installs the NVIDIA one — same prompts, same `/etc/sqream`
 layout, units and monit — with these differences:
 
 - **No CUDA.** Nothing calls `nvidia-smi`: the GPUs are counted with the package's own `bin/rocminfo`
@@ -53,10 +53,9 @@ layout, units and monit — with these differences:
   the installer sets both for itself too.
 - **Regex.** `/usr/local/sqream/lib/hipdf` is pointed at the package's hipDF build for this GPU
   (`hipdf-wave64` for MI300X/MI350X, `hipdf-wave32` for Radeon PRO V710), or at the stub.
-- **Ubuntu's monit** reads `/etc/monit/monitrc`; the installer adds `include /etc/monit.d/*` to it.
 - It refuses a package without `lib/libamdhip64.so.7` (use `-f` for NVIDIA).
 
-On the Ubuntu host, `-prepare` does not apply (it is RHEL-only). Install instead:
+On an Ubuntu host, `-prepare` does not apply (it is RHEL-only). Install instead:
 `sudo apt-get install monit jq $(cat OS-PACKAGES)` — `OS-PACKAGES` is in the AMD package.
 
 After installing, copy the logrotate rule for the engine logs:
@@ -138,7 +137,7 @@ No flags — it walks the host checks in order (`sqream` user, shell, sudoers, g
 | `/usr/local/<package name without .tar.gz>` | Extracted package, symlinked as `/usr/local/sqream`. Installing the same package again renames the existing folder to `<name>_1`, then `_2`, … |
 | `/etc/sqream/` | Worker configs (`sqreamN_config.json`), service env files, legacy config, license |
 | `/usr/lib/systemd/system/` | `sqreamN.service`, `metadataserver.service`, `serverpicker.service` |
-| `/etc/monit.d/monitrc` | monit process supervision for every worker and service |
+| `/etc/monit.d/monitrc` (RHEL / Rocky) or `/etc/monit/conf.d/monitrc` (Ubuntu) | monit process supervision for every worker and service; the installer uses `/etc/monit/conf.d` when it exists, else `/etc/monit.d` |
 | `/var/log/sqream/` | Runtime logs |
 
 Existing `/etc/sqream` is backed up to `/etc/sqream_etc_backup_<timestamp>` before a fresh install.

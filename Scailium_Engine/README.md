@@ -17,7 +17,7 @@ SQream install option are:
 * -amd, Install SQreamDB for AMD GPUs (ROCm) with Monit
 *  example: sudo ./scailium-install-v1.sh -amd < path to SQreamDB AMD Package>
 *  As -f without CUDA: GPUs from the package's rocminfo, AMD settings in /etc/sqream/sqream_env.sh,
-*  regex build chosen for the GPU. Ubuntu 24.04. See ../README.md, "AMD GPUs".
+*  regex build chosen for the GPU. Ubuntu or RHEL. See ../README.md, "AMD GPUs".
 ---------------------------------------------------------------------------
 * -u, Upgrade SQreamDB Version with Monit 
 *  example: sudo ./sqream-install-v1.sh -u < path to SQreamDB Package>
@@ -33,7 +33,7 @@ SQream install option are:
 ---------------------------------------------------------------------------
 * -monit, Configure Monit for the currently installed SQreamDB services
 *  example: sudo ./scailium-install-v1.sh -monit
-*  Use when Monit was installed after SQreamDB. Rebuilds /etc/monit.d/monitrc from the installed services.
+*  Use when Monit was installed after SQreamDB. Rebuilds monitrc (/etc/monit.d, or /etc/monit/conf.d on Ubuntu) from the installed services.
 ---------------------------------------------------------------------------
 * -oci, Install SQreamDB On OCI Cloud 
 *  example: sudo ./sqream-install-v1.sh -oci < path to SQreamDB Package>
