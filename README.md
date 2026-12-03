@@ -48,15 +48,21 @@ layout, units and monit — with these differences:
   (it needs only the amdgpu kernel driver, `/dev/kfd`); if it sees none, the installer asks how many.
 - **Worker JSON.** The same keys as `-f` — the engine reads `gpu` and `cudaMemQuota` on AMD too —
   with `cudaMemQuota` defaulting to `90 / workers` per GPU, as the package's `sqream-amd.sh` does.
-- **`/etc/sqream/sqream_env.sh`** gets `TCMALLOC_STACKTRACE_METHOD=x86` and `ROCBLAS_USE_HIPBLASLT=0`.
-  Without the first, `sqreamd` and `SqreamStorage` hang at start-up (AMD's ROCm libraries and tcmalloc);
-  the installer sets both for itself too.
+- **`/etc/sqream/sqream_env.sh`** and **`/etc/profile.d/sqream-amd.sh`** get
+  `TCMALLOC_STACKTRACE_METHOD=x86` and `ROCBLAS_USE_HIPBLASLT=0`. Without the first, every binary that
+  loads ROCm hangs at start-up (AMD's ROCm libraries and tcmalloc): `sqreamd`, `SqreamStorage`, and on
+  develop_ai_ml `metadata_service` (md-service). Units start them through `su -`, a login shell, which
+  reads `/etc/profile.d`; the installer sets both for itself too.
 - **Regex.** `/usr/local/sqream/lib/hipdf` is pointed at the package's hipDF build for this GPU
   (`hipdf-wave64` for MI300X/MI350X, `hipdf-wave32` for Radeon PRO V710), or at the stub.
 - It refuses a package without `lib/libamdhip64.so.7` (use `-f` for NVIDIA).
 
-On an Ubuntu host, `-prepare` does not apply (it is RHEL-only). Install instead:
-`sudo apt-get install monit jq $(cat OS-PACKAGES)` — `OS-PACKAGES` is in the AMD package.
+On an Ubuntu host, `-prepare` does not apply (it is RHEL-only). Run
+[`Scailium_Engine/amd-host-prepare.sh`](Scailium_Engine/amd-host-prepare.sh) instead (`--check-only` to
+only look): it checks the OS and the GPUs, installs the Ubuntu packages, the `sqream` user and its GPU
+groups, and the AMD driver when the server has none (a driver already there is left as it is), then
+clones this repository. After installing the driver it stops — reboot and run it again; it continues
+where it stopped.
 
 After installing, copy the logrotate rule for the engine logs:
 

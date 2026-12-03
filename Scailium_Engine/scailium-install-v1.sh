@@ -4703,6 +4703,15 @@ export ROCBLAS_USE_HIPBLASLT=0
 EOF
 fi
 sudo chown sqream:sqream /etc/sqream/sqream_env.sh
+# The other units do not source sqream_env.sh -- md-service's metadata_service links ROCm on the
+# develop_ai_ml line and hangs the same way -- but every unit, and any tool run as sqream, starts
+# through "su -", a login shell, which reads /etc/profile.d (Ubuntu and RHEL alike).
+cat <<'EOF' | sudo tee /etc/profile.d/sqream-amd.sh > /dev/null
+# AMD GPU package (scailium-install-v1.sh -amd): needed by every SQream binary that loads ROCm
+export TCMALLOC_STACKTRACE_METHOD=x86
+export ROCBLAS_USE_HIPBLASLT=0
+EOF
+sudo chmod 644 /etc/profile.d/sqream-amd.sh
 logit "Success: amd_environment"
 }
 ############################################## amd_select_hipdf ###############################################################################
