@@ -12,9 +12,11 @@
 #                                              (e.g. Azure's V710 marketplace image)
 #
 # The AMD driver: one already on the server -- AMD's amdgpu-dkms package or the kernel's own amdgpu --
-# is used as it is, never reinstalled or updated. With none, amdgpu-dkms 30.30.4 is installed with AMD's
-# amdgpu-install 7.2.4 (--usecase=dkms: the kernel driver only; the release carries the ROCm runtime),
-# and the script stops: reboot the server yourself and run it again. It never reboots.
+# is used as it is, never reinstalled or updated. With none, AMD's amdgpu-dkms is installed with its
+# amdgpu-install (--usecase=dkms: the kernel driver only; the release carries the ROCm runtime): 30.30.4,
+# the driver ROCm 7.2.4 ships with, where it builds for the running kernel, else 31.50, the driver the
+# releases were tested on. Then the script stops: reboot the server yourself and run it again. It never
+# reboots.
 #
 # Running it again continues where it stopped: what it did is kept in /var/lib/amd-host-prepare/state,
 # the steps before are checked again (quickly; nothing done twice), and the next steps follow.
@@ -29,9 +31,16 @@ LOG=/var/log/amd-host-prepare.log
 STATE_DIR=/var/lib/amd-host-prepare; STATE=$STATE_DIR/state
 INSTALLER_REPO=${INSTALLER_REPO:-git@github.com:SQream/scailium-installers.git}
 INSTALLER_DIR=${INSTALLER_DIR:-/opt/scailium-installers}
-AMDGPU_INSTALL_URL=https://repo.radeon.com/amdgpu-install/7.2.4/ubuntu/noble/amdgpu-install_7.2.4.70204-1_all.deb
-AMDGPU_INSTALL_SHA256=53c7ec5cace439f1ea97efebd59a3b32aa288c5c0bf76f57ab3cd7159dd98fad   # measured 2-3 Dec 2026
-AMDGPU_DKMS_VERSION=30.30.4
+	# the drivers to install when the server has none, the first that builds for the running kernel:
+	# name|release digits in the package version|AMD's amdgpu-install|its sha256 (AMD publishes none: measured)
+	#   30.30.4: ROCm 7.2.4's own; builds for Ubuntu 24.04's 6.8 kernels to 6.8.0-146 and for 6.17, not for
+	#            6.8.0-147 and later or 7.0 (measured 3 Dec 2026)
+	#   31.50:   the GPU tests passed on it (MI355X, 3 Dec 2026); builds for 6.8.0-151 and 7.0.0-44. AMD does
+	#            not list 31.x for ROCm 7.2.x
+DRIVERS=(
+  "30.30.4|30300400|https://repo.radeon.com/amdgpu-install/7.2.4/ubuntu/noble/amdgpu-install_7.2.4.70204-1_all.deb|53c7ec5cace439f1ea97efebd59a3b32aa288c5c0bf76f57ab3cd7159dd98fad"
+  "31.50|31500000|https://repo.radeon.com/amdgpu-install/31.50/ubuntu/noble/amdgpu-install_31.50.315000-1_all.deb|1b2d7613ac3d04ba74bb718ba28297eff8bd2c52f34a91e751d3044e7998e9cb"
+)
 	# what the release loads from the OS (the union of the releases' OS-PACKAGES), plus the installer's tools
 OS_PACKAGES="monit jq git ca-certificates wget libaudit1 libbz2-1.0 libc6 libcap-ng0 libcrypt1 libdrm2 libdrm-amdgpu1
  libelf1t64 libexpat1 libffi8 libgmp10 libgnutls30t64 libhogweed6t64 libicu74 libidn2-0 libldap2 libltdl7 liblzma5
@@ -92,8 +101,7 @@ get_headers()    { apt_q install -y "linux-headers-$(uname -r)"
 	# the driver built for the running kernel: say so, and warn about the kernels it did not build for
 driver_built()   { local o; did "AMD driver" "$1"; o=$(other_kernels_failed)
                    [ -z "$o" ] || warn "AMD driver, other kernels" "did not build for$( printf ' %s' $o) (headers installed, not running): those kernels would boot without it, and apt reports amdgpu-dkms half-configured until it builds for all -- remove the headers of kernels you will not boot, then: sudo dpkg --configure amdgpu-dkms"; }
-build_failed()   { local e; e=$(dkms_build_error)
-                   echo "the driver did not build for kernel $(uname -r)${e:+: $e}. AMD's amdgpu-dkms $AMDGPU_DKMS_VERSION does not support this kernel: boot a kernel it supports and run this again"; }
+build_failed()   { local e; e=$(dkms_build_error); echo "amdgpu-dkms $1 did not build for kernel $(uname -r)${e:+: $e}"; }
 driver_source()  { local v; if dkms_installed || dkms_broken; then v=$(dpkg-query -W -f='${Version}' amdgpu-dkms 2>/dev/null); echo "AMD's amdgpu-dkms${v:+ $v}"
                    else v=$(cat /sys/module/amdgpu/version 2>/dev/null)
 	# AMD's driver reports <module>.<release as 8 digits>, e.g. 6.16.13 + 30300400 = driver 30.30.4;
@@ -101,15 +109,37 @@ driver_source()  { local v; if dkms_installed || dkms_broken; then v=$(dpkg-quer
                      if [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+\.([0-9]{2})([0-9]{2})([0-9]{2})[0-9]{2}$ ]]; then
                        echo "AMD's amdgpu driver $((10#${BASH_REMATCH[1]})).$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]})) ($v), not installed by a package here"
                      else echo "the kernel's own amdgpu (${v:-$(uname -r)})"; fi; fi; }
-install_driver() {
-  local t deb; t=$(mktemp -d); deb=$t/$(basename $AMDGPU_INSTALL_URL)
-  wget -q -O "$deb" "$AMDGPU_INSTALL_URL" || { echo "download failed"; rm -rf "$t"; return 1; }
-  [ "$(sha256sum < "$deb" | cut -c1-64)" = "$AMDGPU_INSTALL_SHA256" ] || { echo "amdgpu-install is not the expected file (sha256)"; rm -rf "$t"; return 1; }
+install_driver() {  # name url sha256
+  local t deb; t=$(mktemp -d); deb=$t/$(basename "$2")
+  wget -q -O "$deb" "$2" || { echo "amdgpu-dkms $1: download failed"; rm -rf "$t"; return 1; }
+  [ "$(sha256sum < "$deb" | cut -c1-64)" = "$3" ] || { echo "amdgpu-dkms $1: amdgpu-install is not the expected file (sha256)"; rm -rf "$t"; return 1; }
   apt_q install -y "$deb" && apt_q update && DEBIAN_FRONTEND=noninteractive amdgpu-install -y --usecase=dkms >> "$LOG" 2>&1
   built_for_running \
-    || { if dkms_broken || dkms_installed; then build_failed; else echo "amdgpu-install --usecase=dkms failed (see $LOG)"; fi; rm -rf "$t"; return 1; }
+    || { if dkms_broken || dkms_installed; then build_failed "$1"; else echo "amdgpu-dkms $1: amdgpu-install --usecase=dkms failed (see $LOG)"; fi; rm -rf "$t"; return 1; }
   rm -rf "$t"
 }
+	# the driver and AMD's installer package, with its repositories, before the next driver is tried
+remove_driver() {
+  DEBIAN_FRONTEND=noninteractive apt-get purge -y amdgpu-dkms amdgpu-dkms-firmware amdgpu-install >> "$LOG" 2>&1
+  ! dpkg -s amdgpu-dkms >/dev/null 2>&1
+}
+	# DRIVERS in order, the first that builds for the running kernel; one that fails is removed first.
+	# $1: the release digits of a driver already known to fail here, skipped. Prints what was installed.
+install_supported_driver() {
+  local d name code url sha out why=""
+  for d in "${DRIVERS[@]}"; do
+    IFS='|' read -r name code url sha <<< "$d"
+    [ -n "${1:-}" ] && [ "$code" = "$1" ] && continue
+    if dkms_broken || dkms_installed; then
+      remove_driver || { echo "${why:+$why; }the failed amdgpu-dkms could not be removed before trying $name (see $LOG)"; return 1; }
+    fi
+    if out=$(install_driver "$name" "$url" "$sha"); then echo "AMD's amdgpu-dkms $name${why:+ ($why)}"; return 0; fi
+    why="${why:+$why; }$out"
+  done
+  echo "$why. No driver here builds for kernel $(uname -r): boot a kernel one of them supports and run this again"; return 1
+}
+	# the release digits of the installed amdgpu-dkms (30300400 for 30.30.4)
+driver_code()    { dpkg-query -W -f='${Version}' amdgpu-dkms 2>/dev/null | sed -n 's/^[0-9]*:[0-9.]*\.\([0-9]\{8\}\)-.*/\1/p'; }
 stop_for_reboot() {
   report
   echo; echo ">>> Reboot the server and re-run this script. <<<   (it does not reboot by itself)"
@@ -235,14 +265,21 @@ elif dkms_broken; then
     driver_built "$(driver_source): the build that failed before now built for kernel $(uname -r)"
     state_set driver_installed_boot "$(boot_id)"; state_set driver_note "built by the run of $(date '+%F %T')"
     stop_for_reboot
-  else fail "AMD driver" "$(build_failed)"; fi
+  elif [ "$(state_get driver_ours)" != 1 ]; then
+    fail "AMD driver" "$(build_failed "$(driver_code)"): this script did not install it, so it is left as it is"
+	# one this script installed: the next driver of DRIVERS, the failed one removed first
+  elif msg=$(install_supported_driver "$(driver_code)"); then
+    driver_built "$msg installed, built for kernel $(uname -r)"
+    state_set driver_installed_boot "$(boot_id)"; state_set driver_note "installed by the run of $(date '+%F %T')"
+    stop_for_reboot
+  else fail "AMD driver" "$msg"; fi
 elif dkms_installed; then
 	# someone installed amdgpu-dkms and the server has not loaded it yet: not reinstalled
   warn "AMD driver" "$(driver_source) is installed but not loaded"
   state_set driver_installed_boot "$(boot_id)"; state_set driver_note "found installed but not loaded by the run of $(date '+%F %T')"
   [ $CHECK_ONLY = 1 ] || stop_for_reboot
 elif [ $CHECK_ONLY = 1 ]; then
-  warn "AMD driver" "none installed (would install amdgpu-dkms $AMDGPU_DKMS_VERSION, then ask for a reboot)"
+  warn "AMD driver" "none installed (would install amdgpu-dkms 30.30.4, or 31.50 where 30.30.4 does not build for kernel $(uname -r), then ask for a reboot)"
 else
   sb=$(mokutil --sb-state 2>/dev/null || true)
   if echo "$sb" | grep -qi "enabled"; then warn "Secure Boot" "enabled: at the next boot enroll the DKMS key (MOK) when asked, or turn Secure Boot off"
@@ -250,11 +287,14 @@ else
   apt_q update
   if ! get_headers; then
     fail "Kernel headers" "linux-headers-$(uname -r) not available: DKMS cannot build the driver"
-  elif err=$(install_driver); then
-    driver_built "$(driver_source) installed, built for kernel $(uname -r)"
-    state_set driver_installed_boot "$(boot_id)"; state_set driver_note "installed by the run of $(date '+%F %T')"
-    stop_for_reboot
-  else fail "AMD driver" "$err"; fi
+  else
+    state_set driver_ours 1
+    if msg=$(install_supported_driver); then
+      driver_built "$msg installed, built for kernel $(uname -r)"
+      state_set driver_installed_boot "$(boot_id)"; state_set driver_note "installed by the run of $(date '+%F %T')"
+      stop_for_reboot
+    else fail "AMD driver" "$msg"; fi
+  fi
 fi
 if [ $FAILED = 1 ]; then report; echo "Stopped: fix the FAIL lines above and run again."; exit 1; fi
 
