@@ -95,7 +95,12 @@ driver_built()   { local o; did "AMD driver" "$1"; o=$(other_kernels_failed)
 build_failed()   { local e; e=$(dkms_build_error)
                    echo "the driver did not build for kernel $(uname -r)${e:+: $e}. AMD's amdgpu-dkms $AMDGPU_DKMS_VERSION does not support this kernel: boot a kernel it supports and run this again"; }
 driver_source()  { local v; if dkms_installed || dkms_broken; then v=$(dpkg-query -W -f='${Version}' amdgpu-dkms 2>/dev/null); echo "AMD's amdgpu-dkms${v:+ $v}"
-                   else echo "the kernel's own amdgpu ($(cat /sys/module/amdgpu/version 2>/dev/null || uname -r))"; fi; }
+                   else v=$(cat /sys/module/amdgpu/version 2>/dev/null)
+	# AMD's driver reports <module>.<release as 8 digits>, e.g. 6.16.13 + 30300400 = driver 30.30.4;
+	# without a package here it is the kernel's own, or -- in a container -- the host's
+                     if [[ $v =~ ^[0-9]+\.[0-9]+\.[0-9]+\.([0-9]{2})([0-9]{2})([0-9]{2})[0-9]{2}$ ]]; then
+                       echo "AMD's amdgpu driver $((10#${BASH_REMATCH[1]})).$((10#${BASH_REMATCH[2]})).$((10#${BASH_REMATCH[3]})) ($v), not installed by a package here"
+                     else echo "the kernel's own amdgpu (${v:-$(uname -r)})"; fi; fi; }
 install_driver() {
   local t deb; t=$(mktemp -d); deb=$t/$(basename $AMDGPU_INSTALL_URL)
   wget -q -O "$deb" "$AMDGPU_INSTALL_URL" || { echo "download failed"; rm -rf "$t"; return 1; }
@@ -133,7 +138,7 @@ for d in /sys/bus/pci/devices/*; do
   [ "$(cat $d/vendor 2>/dev/null)" = 0x1002 ] || continue
   case $(cat $d/class 2>/dev/null) in 0x0300*|0x0380*|0x1200*) gpus=$((gpus + 1)) ;; esac
 done
-if [ $gpus -gt 0 ]; then pass "AMD GPU (PCI)" "$gpus device(s) found"
+if [ $gpus -gt 0 ]; then pass "AMD GPU (PCI)" "$gpus AMD device(s) on the PCI bus (the GPUs usable here are counted once the driver is loaded)"
 else fail "AMD GPU (PCI)" "no AMD GPU on the PCI bus"; fi
 
 step "Network access for the installs"
@@ -161,6 +166,14 @@ step "User sqream with access to the GPU"
 if id sqream >/dev/null 2>&1; then pass "User sqream" "exists"
 elif [ $CHECK_ONLY = 1 ]; then warn "User sqream" "missing (would be created)"
 else useradd -m -s /bin/bash sqream && did "User sqream" "created" || fail "User sqream" "useradd failed"; fi
+	# the units start everything with su - sqream -c "... &>> log": a shell other than bash (Ubuntu's
+	# /bin/sh is dash) reads &>> as "run it in the background", so the service detaches and su exits
+if id sqream >/dev/null 2>&1; then
+  sh_=$(getent passwd sqream | cut -d: -f7)
+  if [ "$(basename "$sh_")" = bash ]; then pass "Login shell" "sqream: $sh_"
+  elif [ $CHECK_ONLY = 1 ]; then warn "Login shell" "sqream: ${sh_:-none} (would set /bin/bash: the units need bash)"
+  else usermod -s /bin/bash sqream && did "Login shell" "sqream: $sh_ -> /bin/bash (the units need bash)" || fail "Login shell" "usermod -s /bin/bash sqream failed"; fi
+fi
 if id sqream >/dev/null 2>&1; then
   need=""; for grp in render video; do id -nG sqream | tr ' ' '\n' | grep -qx $grp || need="$need $grp"; done
   if [ -z "$need" ]; then pass "GPU groups" "sqream is in render and video"
@@ -169,6 +182,29 @@ if id sqream >/dev/null 2>&1; then
 	# render and video own the GPU devices; on a fresh system render may not exist until the driver comes
     groupadd -f render; groupadd -f video
     usermod -aG render,video sqream && did "GPU groups" "sqream added to render and video" || fail "GPU groups" "usermod -aG render,video sqream failed"
+  fi
+fi
+step "Limits for sqream (open files, processes)"
+	# what diag-sqream-v1.sh expects in /etc/security/limits.conf. With the default 1024 open files,
+	# SqreamStorage cannot create the cluster ("Too many open files", measured on a 256-CPU MI355X host)
+	# and the installer's create_storage reports success all the same. The units start everything with
+	# "su -", whose PAM session applies these limits.
+LIMIT_WANT=1000000
+limit_ok() { local v; v=$(su - sqream -c "ulimit -$1" 2>/dev/null); [ "$v" = unlimited ] || [ "${v:-0}" -ge "$2" ] 2>/dev/null; }
+	# a container without CAP_SYS_RESOURCE cannot raise a hard limit above its own, and pam_limits then
+	# refuses every su: there, the highest value it allows
+limit_max() { if ( ulimit -H$1 $LIMIT_WANT ) 2>/dev/null; then echo $LIMIT_WANT; else ulimit -H$1; fi; }
+if id sqream >/dev/null 2>&1; then
+  nf=$(limit_max n); np=$(limit_max u); [ "$np" = unlimited ] && np=$LIMIT_WANT
+  if limit_ok Sn $nf && limit_ok Hn $nf && limit_ok Su $np && limit_ok Hu $np; then
+    pass "Limits" "sqream: open files $(su - sqream -c 'ulimit -Sn'), processes $(su - sqream -c 'ulimit -Su')"
+  elif [ $CHECK_ONLY = 1 ]; then warn "Limits" "sqream: open files $(su - sqream -c 'ulimit -Sn' 2>/dev/null), processes $(su - sqream -c 'ulimit -Su' 2>/dev/null) (would set $nf / $np)"
+  else
+    sed -i -E '/^sqream[[:space:]]+(soft|hard)[[:space:]]+(nofile|nproc)[[:space:]]/d' /etc/security/limits.conf
+    printf 'sqream soft nofile %s\nsqream hard nofile %s\nsqream soft nproc %s\nsqream hard nproc %s\n' $nf $nf $np $np >> /etc/security/limits.conf
+    if limit_ok Sn $nf && limit_ok Su $np; then did "Limits" "sqream: open files $nf, processes $np (/etc/security/limits.conf)"
+    else fail "Limits" "written to /etc/security/limits.conf, but su - sqream still gets $(su - sqream -c 'ulimit -Sn' 2>&1 | head -1) open files: is pam_limits in /etc/pam.d/su?"; fi
+    [ "$nf" = $LIMIT_WANT ] || warn "Limits" "this system allows at most $nf open files (a container?): diag-sqream expects $LIMIT_WANT"
   fi
 fi
 if [ $FAILED = 1 ]; then report; echo "Stopped: fix the FAIL lines above and run again."; exit 1; fi
@@ -230,7 +266,8 @@ if driver_loaded; then
   n=0; unsupported=""; found=""
   for p in /sys/class/kfd/kfd/topology/nodes/*/properties; do
     [ -r "$p" ] || continue
-    v=$(awk '$1=="gfx_target_version"{print $2}' "$p"); [ -n "$v" ] && [ "$v" != 0 ] || continue
+	# in a container, the nodes of GPUs not given to it can be listed but not read
+    v=$(awk '$1=="gfx_target_version"{print $2}' "$p" 2>/dev/null); [ -n "$v" ] && [ "$v" != 0 ] || continue
     n=$((n + 1)); [ -n "${SUPPORTED[$v]:-}" ] && found="${found}${found:+, }${SUPPORTED[$v]}" || unsupported="$unsupported $v"
   done
   if [ $n -gt 0 ] && [ -z "$unsupported" ]; then pass "GPU models" "$n GPU(s): $found"
@@ -253,6 +290,9 @@ else
 fi
 if [ -x "$INSTALLER_DIR/Scailium_Engine/scailium-install-v1.sh" ]; then
   grep -q -- '-amd|--amd)' "$INSTALLER_DIR/Scailium_Engine/scailium-install-v1.sh" && pass "Installer -amd" "available" || fail "Installer -amd" "this installer has no -amd option: update it"
+elif [ $CHECK_ONLY = 0 ] && [ -d "$INSTALLER_DIR" ]; then
+	# a clone that checked out nothing (an empty branch) leaves the folder without the installer
+  fail "Installer -amd" "$INSTALLER_DIR has no Scailium_Engine/scailium-install-v1.sh: the clone checked out nothing (branch?)"
 fi
 
 ############################################ report and next steps ########################################

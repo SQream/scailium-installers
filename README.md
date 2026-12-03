@@ -59,16 +59,25 @@ layout, units and monit — with these differences:
 
 On an Ubuntu host, `-prepare` does not apply (it is RHEL-only). Run
 [`Scailium_Engine/amd-host-prepare.sh`](Scailium_Engine/amd-host-prepare.sh) instead (`--check-only` to
-only look): it checks the OS and the GPUs, installs the Ubuntu packages, the `sqream` user and its GPU
-groups, and the AMD driver when the server has none (a driver already there is left as it is), then
-clones this repository. After installing the driver it stops — reboot and run it again; it continues
-where it stopped.
+only look): it checks the OS and the GPUs, installs the Ubuntu packages, the `sqream` user (bash login
+shell, GPU groups, and the open-file and process limits `diag-sqream-v1.sh` sets), and the AMD driver
+when the server has none (a driver already there is left as it is), then clones this repository. After
+installing the driver it stops — reboot and run it again; it continues where it stopped.
 
 After installing, copy the logrotate rule for the engine logs:
 
 ```bash
 sudo cp Scailium_Engine/scailium-services /etc/logrotate.d/
 ```
+
+## In a container or pod (no systemd)
+
+Where systemd is not running — a docker container, a Kubernetes or RunPod pod — nothing starts the units
+the installer writes, and monit cannot either (its start programs call `systemctl`). For any install,
+NVIDIA or AMD, start them with
+[`Scailium_Engine/sqream-nosystemd.sh`](Scailium_Engine/sqream-nosystemd.sh)` start|stop|restart|status`,
+which runs each installed unit the way systemd would. Nothing restarts a service that stops, so put
+`start` in the container's start command and check with `status`. MIG's GPU-setup unit is not run.
 
 ## Scailium Engine flags
 
