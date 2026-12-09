@@ -163,7 +163,7 @@ echo "How many workers to add on this slave node"
 read add_slave_worker_count_gpu
 while [ -z "$add_slave_worker_count_gpu" ]
 do	printf 'Please enter number of workers: '
-	read -r add_master_worker_count_gpu
+	read -r add_slave_worker_count_gpu
 	[ -z "$add_slave_worker_count_gpu" ] && echo 'number of workers cannot be empty; try again.'
 done
 echo "#####################################################################################"
@@ -395,9 +395,9 @@ logit "Error: SQreamDB is running on this host, Please stop SQreamDB and start o
 echo "SQreamDB is running on this host, Please stop SQreamDB and start over."
 read -p "Do you want to stop the Cluster ? (Y/n) " Yn
 case $Yn in
-n ) 
+[nN]|[nN][oO] )
+logit "exit: cluster left running"
 exit
-logit "exit"
 ;;
 * )
 sudo pcs cluster stop --all
@@ -477,64 +477,63 @@ more $summary
 ;;
 esac
 }
+############################## os_family #####################################################################################################
+# Supported: RHEL and Rocky Linux 8.x / 9.x. Sets OS_ID (rhel / rocky) and OS_MAJOR (8 / 9) from /etc/os-release, exits on anything else.
+# The major version is the part of VERSION_ID before the dot, so 8.7, 9.7 or 9.8 are read as 8 or 9.
+os_family () {
+OS_ID=$(. /etc/os-release && echo "$ID")
+OS_MAJOR=$(. /etc/os-release && echo "${VERSION_ID%%.*}")
+case "$OS_ID:$OS_MAJOR" in
+rhel:8|rhel:9|rocky:8|rocky:9)
+logit "Success: os_family $OS_ID $OS_MAJOR"
+;;
+*)
+echo "Unsupported OS: $(. /etc/os-release && echo "$PRETTY_NAME"). Supported: RHEL or Rocky Linux 8.x / 9.x"
+logit "Error: os_family - unsupported OS $OS_ID $OS_MAJOR"
+exit 1
+;;
+esac
+}
+############################## enable_os_repos ###############################################################################################
+# RHEL: CodeReady Builder + High Availability through subscription-manager. Rocky: the HighAvailability and PowerTools / CRB repos,
+# enabled by whichever of their IDs (ha / highavailability, powertools / crb) this release lists. Then EPEL for the major version.
+enable_os_repos () {
+logit "Started enable_os_repos $OS_ID $OS_MAJOR"
+if [ "$OS_ID" = rhel ]; then
+sudo subscription-manager repos --enable codeready-builder-for-rhel-${OS_MAJOR}-x86_64-rpms
+sudo subscription-manager repos --enable rhel-${OS_MAJOR}-for-x86_64-highavailability-rpms
+else
+sudo dnf install -y dnf-plugins-core
+for repo in ha highavailability powertools crb; do
+if sudo dnf repolist --all 2>/dev/null | awk '{print $1}' | grep -qx "$repo"; then
+sudo dnf config-manager --set-enabled "$repo"
+logit "Success: enable_os_repos - $repo enabled"
+fi
+done
+fi
+sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-${OS_MAJOR}.noarch.rpm
+logit "Success: enable_os_repos"
+}
 ############################## Prepare_for_SQream ############################################################################################
 Prepare_for_SQream () {
 logit "Started Prepare_for_SQream "
-LinuxDistro=$(cat /etc/os-release |grep VERSION_ID |cut -d "=" -f2)
-if [[ $(echo $LinuxDistro|grep '7') ]];then
-        logit "Prepare SQream for RHEL 7"
-        sudo rpm -Uvh http://dl.fedoraproject.org/pub/epel/epel-release-latest-7.noarch.rpm
-        sudo yum install ntp pciutils zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel gdbm-devel tk-devel xz-devel sqlite-devel readline-devel bzip2-devel ncurses-devel zlib-devel -y       
-
-   elif [[ $(echo $LinuxDistro|grep '8') ]];then   
-    logit "Prepare SQream for RHEL 8"
-    sudo subscription-manager repos --enable codeready-builder-for-rhel-8-x86_64-rpms
-    sudo subscription-manager repos --enable rhel-8-for-x86_64-highavailability-rpms
-    sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm
-    sudo dnf install chrony pciutils zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y 
-elif [[ $(echo $LinuxDistro|grep '9') ]];then
-    logit "Prepare SQream for RHEL 9"
-    sudo subscription-manager repos --enable codeready-builder-for-rhel-9-x86_64-rpms
-    sudo subscription-manager repos --enable rhel-9-for-x86_64-highavailability-rpms
-    sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
-    sudo dnf install chrony pciutils zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
-    else
-    echo "Unsupported OS version: $LinuxDistro"
-    exit 1
-   fi
+os_family
+logit "Prepare SQream for $OS_ID $OS_MAJOR"
+enable_os_repos
+sudo dnf install chrony pciutils zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
+logit "Success: Prepare_for_SQream"
 }
 ############################## Prepare_PaceMaker ############################################################################################
 Prepare_PaceMaker () {
-logit "Started Prepare_for_SQream "
-LinuxDistro=$(cat /etc/os-release |grep VERSION_ID |cut -d "=" -f2)
-if [[ $(echo $LinuxDistro|grep '7') ]];then
-        logit "Prepare Pacemaker for RHEL 7"
-        sudo yum -y install corosync pacemaker pcs fence-agents-all
-        sudo systemctl disable corosync.service
-        sudo systemctl start pcsd.service
-        sudo systemctl enable pcsd.service      
-
-   elif [[ $(echo $LinuxDistro|grep '8') ]];then   
-    logit "Prepare Pacemaker for RHEL 8"
-    sudo subscription-manager repos --enable rhel-8-for-x86_64-highavailability-rpms
-    sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm
-    sudo dnf -y install corosync pacemaker pcs fence-agents-all
-    sudo systemctl disable corosync.service
-    sudo systemctl start pcsd.service
-    sudo systemctl enable pcsd.service
-elif [[ $(echo $LinuxDistro|grep '9') ]];then
-    logit "Prepare Pacemaker for RHEL 9"
-    sudo subscription-manager repos --enable rhel-9-for-x86_64-highavailability-rpms
-    sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
-    sudo dnf -y install corosync pacemaker pcs fence-agents-all
-    sudo systemctl disable corosync.service
-    sudo systemctl start pcsd.service
-    sudo systemctl enable pcsd.service
-
-    else
-    echo "Unsupported OS version: $LinuxDistro"
-    exit 1
-   fi
+logit "Started Prepare_PaceMaker "
+os_family
+logit "Prepare Pacemaker for $OS_ID $OS_MAJOR"
+enable_os_repos
+sudo dnf -y install corosync pacemaker pcs fence-agents-all
+sudo systemctl disable corosync.service
+sudo systemctl start pcsd.service
+sudo systemctl enable pcsd.service
+logit "Success: Prepare_PaceMaker"
 }
 ############################################ etc backup #########################################################################################
 etc_backup () {
@@ -826,7 +825,7 @@ Documentation=http://docs.sqream.com/latest/manual/
 Type=simple
 EnvironmentFile=/etc/sqream/metadataserver.conf
 
-ExecStart=/bin/su - $RUN_USER -c "/bin/nohup ${DIR}/bin/metadata_server --config /etc/sqream/${SERVICE_NAME}_config.json --log_path ${METADATALOG}--log4_config ${LOG4} --num_deleters ${DELETERS}  &>> ${LOGFILE}/${SERVICE_NAME}.log"
+ExecStart=/bin/su - $RUN_USER -c "/bin/nohup ${DIR}/bin/metadata_server --config /etc/sqream/${SERVICE_NAME}_config.json --log_path ${METADATALOG} --log4_config ${LOG4} --num_deleters ${DELETERS}  &>> ${LOGFILE}/${SERVICE_NAME}.log"
 ExecStartPost=/bin/sh -c "sleep 1; pidof metadata_server > /var/run/${SERVICE_NAME}.pid"
 ExecStop=/bin/sh -c "kill -9 `cat /var/run/${SERVICE_NAME}.pid`"
 ExecStopPost=/bin/rm -f /var/run/${SERVICE_NAME}.pid
@@ -987,7 +986,7 @@ logit "Started generate_config_files_pcs"
         read worker_count_gpu
         while [ -z "$worker_count_gpu" ]
         do	printf 'How many workers to add on slave node: '
-	      read -r $worker_count_gpu
+	      read -r worker_count_gpu
       	[ -z "$worker_count_gpu" ] && echo 'nuber of workers cannot be empty; try again.'
         done
         i=0
@@ -1264,6 +1263,18 @@ esac
 done
 logit "Success: formula_advance"
 }
+############################## get_netmask ###################################################################################################
+# Prefix length (e.g. 24) of $machineip exactly as configured on this host, used as the PublicVIP cidr_netmask.
+# Empty when $machineip is not an address of this host; Pacemaker's IPaddr2 then detects the netmask itself.
+get_netmask () {
+netmask=$(ip -o -f inet addr show | awk -v ip="$machineip" '{split($4, a, "/"); if (a[1] == ip) {print a[2]; exit}}')
+if [ -z "$netmask" ]; then
+echo "WARNING: $machineip is not an address of this host; the VIP netmask will be detected by Pacemaker"
+logit "Warning: get_netmask - $machineip not found on this host"
+else
+logit "Success: get_netmask $machineip/$netmask"
+fi
+}
 ########################################### advance_reconfiguration_pcs ########################################################################
 advance_reconfiguration_pcs () {
 logit "Started: advance_reconfiguration_pcs"
@@ -1291,12 +1302,13 @@ do	printf 'Please enter current host IP Address: '
 	[ -z "$machineip" ] && echo 'MachineIP cannot be empty; try again.'
 done
 logit "Success: Current host IP Address $machineip"
+get_netmask
 ;;
         * )
 echo "Stay with Current IP address is $current_ip"
 echo "##########################################################################################################################################"
 machineip=$current_ip
-netmask=$(ip -o -f inet addr show | awk '/scope global/ {print $4}' | grep $machineip | cut -c14-16 | grep -Eo "[0-9]+")
+get_netmask
 logit "Success: Stay with Current IP address is $current_ip"
 ;;
 esac
@@ -1387,7 +1399,7 @@ do	printf 'Please enter current host IP address: '
 	read -r machineip
 	[ -z "$machineip" ] && echo 'MachineIP cannot be empty; try again.'
 done
-netmask=$(ip -o -f inet addr show | awk '/scope global/ {print $4}' | grep $machineip | cut -c14-16 | grep -Eo "[0-9]+")
+get_netmask
 logit "Success: You choose this IP address $machineip"
 ;;
 * )
@@ -1488,7 +1500,7 @@ do	printf 'Please enter current host IP address: '
 	read -r machineip
 	[ -z "$machineip" ] && echo 'MachineIP cannot be empty; try again.'
 done
-netmask=$(ip -o -f inet addr show | awk '/scope global/ {print $4}' | grep $machineip | cut -c14-16 | grep -Eo "[0-9]+")
+get_netmask
 logit "PublicVIP netmask is $netmask"
 echo "##########################################################################################################################################"
 PCS=$(pcs --version | cut -d . -f2)
@@ -1580,7 +1592,7 @@ do	printf 'Please enter current host IP address: '
 	[ -z "$machineip" ] && echo 'MachineIP cannot be empty; try again.'
 done
 logit "Machine IP is $machineip"
-netmask=$(ip -o -f inet addr show | awk '/scope global/ {print $4}' | grep $machineip | cut -c14-16 | grep -Eo "[0-9]+")
+get_netmask
 echo "##########################################################################################################################################"
 echo "Please enter slave node IP address"
 read slaveip
@@ -1824,7 +1836,7 @@ do	printf 'Please enter current host IP address: '
 	[ -z "$machineip" ] && echo 'MachineIP cannot be empty; try again.'
 done
 logit "Machine IP is $machineip"
-netmask=$(ip -o -f inet addr show | awk '/scope global/ {print $4}' | grep $machineip | cut -c14-16 | grep -Eo "[0-9]+")
+get_netmask
 logit "PublicVIP netmask is $netmask"
 echo "##########################################################################################################################################"
 echo "Please enter VIP ip address"
@@ -2045,8 +2057,8 @@ help ()
   echo "-metadata,        Install SQream DB metadata server for Pacemaker Cluster"      
   echo "                  example: sudo ./pcs_sqream_installer_V1.sh -metadata < path to SQreamDB Package >"
   echo "---------------------------------------------------------------------------------------------------"
-  echo "-join,            Join new GPU node to Pacemaker Cluster"
-  echo "                  example: sudo ./pcs_sqream_installer_V1.sh -join "
+  echo "-join_gpu,        Join new GPU node to Pacemaker Cluster"
+  echo "                  example: sudo ./pcs_sqream_installer_V1.sh -join_gpu "
   echo "---------------------------------------------------------------------------------------------------"
   echo "-join_metadata,   Join SQreamDB Metadata Server to Pacemaker Cluster"         
   echo "                  example: sudo ./pcs_sqream_installer_V1.sh -join_metadata"
