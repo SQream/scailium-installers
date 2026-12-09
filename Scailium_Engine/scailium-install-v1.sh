@@ -156,34 +156,52 @@ else
 MONIT_PKG=monit
 fi
 }
+############################## os_family #####################################################################################################
+# Supported: RHEL and Rocky Linux 8.x / 9.x. Sets OS_ID (rhel / rocky) and OS_MAJOR (8 / 9) from /etc/os-release, exits on anything else.
+# The major version is the part of VERSION_ID before the dot, so 8.7, 9.7 or 9.8 are read as 8 or 9.
+os_family () {
+OS_ID=$(. /etc/os-release && echo "$ID")
+OS_MAJOR=$(. /etc/os-release && echo "${VERSION_ID%%.*}")
+case "$OS_ID:$OS_MAJOR" in
+rhel:8|rhel:9|rocky:8|rocky:9)
+logit "Success: os_family $OS_ID $OS_MAJOR"
+;;
+*)
+echo "Unsupported OS: $(. /etc/os-release && echo "$PRETTY_NAME"). Supported: RHEL or Rocky Linux 8.x / 9.x"
+logit "Error: os_family - unsupported OS $OS_ID $OS_MAJOR"
+exit 1
+;;
+esac
+}
+############################## enable_os_repos ###############################################################################################
+# RHEL: CodeReady Builder + High Availability through subscription-manager. Rocky: the HighAvailability and PowerTools / CRB repos,
+# enabled by whichever of their IDs (ha / highavailability, powertools / crb) this release lists. Then EPEL for the major version.
+enable_os_repos () {
+logit "Started enable_os_repos $OS_ID $OS_MAJOR"
+if [ "$OS_ID" = rhel ]; then
+sudo subscription-manager repos --enable codeready-builder-for-rhel-${OS_MAJOR}-x86_64-rpms
+sudo subscription-manager repos --enable rhel-${OS_MAJOR}-for-x86_64-highavailability-rpms
+else
+sudo dnf install -y dnf-plugins-core
+for repo in ha highavailability powertools crb; do
+if sudo dnf repolist --all 2>/dev/null | awk '{print $1}' | grep -qx "$repo"; then
+sudo dnf config-manager --set-enabled "$repo"
+logit "Success: enable_os_repos - $repo enabled"
+fi
+done
+fi
+sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-${OS_MAJOR}.noarch.rpm
+logit "Success: enable_os_repos"
+}
 ############################## Prepare_for_SQream ############################################################################################
 Prepare_for_SQream () {
 logit "Started Prepare_for_SQream "
 monit_or_pacemaker
-LinuxDistro=$(cat /etc/os-release |grep VERSION_ID |cut -d "=" -f2)
-#IS_CENTUS=$(echo ${SQ_OS_NAME} | grep CentOS | wc -l)
-
-if [[ $(echo $LinuxDistro|grep '7') ]];then
-        logit "Prepare SQream for RHEL 7"
-        sudo rpm -Uvh http://dl.fedoraproject.org/pub/epel/epel-release-latest-7.noarch.rpm
-        sudo yum install ntp pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel gdbm-devel tk-devel xz-devel sqlite-devel readline-devel bzip2-devel ncurses-devel zlib-devel -y
-        
-
-   elif [[ $(echo $LinuxDistro|grep '8') ]];then   
-    logit "Prepare SQream for RHEL 8"
-    sudo subscription-manager repos --enable codeready-builder-for-rhel-8-x86_64-rpms
-    sudo subscription-manager repos --enable rhel-8-for-x86_64-highavailability-rpms
-    sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm
-    sudo dnf install chrony pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y 
-elif [[ $(echo $LinuxDistro|grep '9') ]];then
-sudo subscription-manager repos --enable codeready-builder-for-rhel-9-x86_64-rpms
-    sudo subscription-manager repos --enable rhel-9-for-x86_64-highavailability-rpms
-    sudo dnf install -y https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm
-    sudo dnf install chrony pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
-    else
-    echo "Unsupported OS version: $LinuxDistro"
-    exit 1
-   fi
+os_family
+logit "Prepare SQream for $OS_ID $OS_MAJOR"
+enable_os_repos
+sudo dnf install chrony pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
+logit "Success: Prepare_for_SQream"
 }
 ############################# limitQuery remig ###############################################################################################
 limitQuery_remig () {
@@ -5271,24 +5289,13 @@ logit "Success: formula_advance"
 }
 ##################### Check  OS Version #########################################################################################
 check_os_version () {
+logit "Started check_os_version"
 monit_or_pacemaker
-LinuxDistro=$(cat /etc/os-release |grep VERSION_ID |cut -d "=" -f2| sed -e 's/[" ]*//' | sed -e 's/[ "]$//'| cut -c -1)
-
-if [[ $(echo $LinuxDistro|grep '7') ]];then
-   echo "OS Version 7"
-   sudo subscription-manager repos --enable rhel-7-server-optional-rpms
-   sudo rpm -Uvh http://dl.fedoraproject.org/pub/epel/epel-release-latest-7.noarch.rpm
-   sudo yum install epel-release -y
-   sudo yum install ntp pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel gdbm-devel tk-devel xz-devel sqlite-devel readline-devel bzip2-devel ncurses-devel zlib-devel -y
-   
-else
-   echo "OS Version 8"
-   sudo subscription-manager repos --enable codeready-builder-for-rhel-8-x86_64-rpms
-   sudo subscription-manager repos --enable rhel-8-for-x86_64-appstream-rpms
-   sudo subscription-manager repos --enable rhel-8-for-x86_64-baseos-rpms
-   sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-8.noarch.rpm -y
-   sudo dnf install chrony pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
-fi
+os_family
+echo "OS: $OS_ID $OS_MAJOR"
+enable_os_repos
+sudo dnf install chrony pciutils $MONIT_PKG zlib-devel openssl-devel kernel-devel-$(uname -r) kernel-headers-$(uname -r) gcc net-tools wget jq libffi-devel xz-devel ncurses-compat-libs libnsl gdbm-devel tk-devel sqlite-devel readline-devel texinfo -y
+logit "Success: check_os_version"
 }
 ###################################### Copy All Created Config files and Services only for Metadata ############################################
 meta_copy_files() {
